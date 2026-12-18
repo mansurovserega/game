@@ -438,3 +438,12 @@ nav.oc-nav .play-tab svg {
 .topic-switch option {
   background: #211936;
 }
+
+.public-chat .chat-author {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  background: none;
+  color: #d7b0ff;
+  font-weight: 700;
+}

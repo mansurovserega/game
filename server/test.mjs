@@ -462,6 +462,26 @@ try {
       .getByRole("button", { name: "Отправить", exact: true })
       .click();
     await pages[1].getByText("Онлайн работает").waitFor();
+    const recipient = pages[1];
+    const friendsTab = async (p) =>
+      p.locator(".oc-nav").getByText("Друзья", { exact: true }).click();
+    await recipient.locator(".chat-author").first().click();
+    await recipient.getByText("Дружить", { exact: true }).click();
+    await recipient.getByText("Отменить заявку").waitFor();
+    await friendsTab(recipient);
+    await recipient.getByText("Пока нет друзей.", { exact: false }).waitFor();
+    await friendsTab(chat);
+    await chat.getByText("Пока нет друзей.", { exact: false }).waitFor();
+    await chat.getByLabel("Уведомления", { exact: true }).click();
+    await chat.getByText("Входящая заявка", { exact: true }).click();
+    await chat.getByText("Принять заявку").click();
+    await chat.getByText("Убрать из друзей").waitFor();
+    for (const p of [chat, recipient]) {
+      await friendsTab(p);
+      await p.locator("main .row").first().waitFor();
+      assert.equal(await p.locator("main .row").count(), 1);
+      await p.locator(".oc-nav").getByText("Чат", { exact: true }).click();
+    }
     const switcher = chat.getByLabel("Переключить чат");
     assert.equal(await switcher.locator("option").count(), 7);
     await switcher.selectOption({ label: "Флирт" });

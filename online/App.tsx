@@ -274,11 +274,13 @@ function Chat({
   items,
   send,
   users,
+  visit,
   enabled = true,
 }: {
   items: Message[];
   send: (body: string) => Promise<boolean>;
   users: State["users"];
+  visit?: (id: number) => void;
   enabled?: boolean;
 }) {
   const [text, S] = useState(""),
@@ -292,7 +294,14 @@ function Chat({
         {!items.length && <p>Здесь пока нет сообщений</p>}
         {items.map((m, i) => (
           <div key={i}>
-            <b>{users[m.sender]?.name}</b> <small>{stamp(m.stamp)}</small>
+            {visit ? (
+              <button className="chat-author" onClick={() => visit(m.sender)}>
+                {users[m.sender]?.name}
+              </button>
+            ) : (
+              <b>{users[m.sender]?.name}</b>
+            )}{" "}
+            <small>{stamp(m.stamp)}</small>
             <div>{m.body}</div>
           </div>
         ))}
@@ -676,6 +685,13 @@ function World({
     incoming = (x: number) =>
       friends.some((f) => f.sender === x && f.recipient === id);
   const others = Object.values(users).filter((x) => x.id !== id);
+  const confirmed = others.filter((x) => own(x.id) && incoming(x.id));
+  const requests = others.filter((x) => incoming(x.id) && !own(x.id));
+  const matches = confirmed.filter(
+    (x) =>
+      x.name.toLowerCase().includes(q.trim().toLowerCase()) ||
+      String(x.id) === q.trim().replace(/^(?:id|№)\s*/i, ""),
+  );
   const dm = (x: number) =>
     messages.filter(
       (m) =>
@@ -954,6 +970,10 @@ function World({
             </label>
             <Chat
               key={data.topic}
+              visit={(sender) => {
+                W(sender);
+                go(sender === id ? 3 : 8);
+              }}
               users={users}
               items={
                 data.topic
@@ -965,25 +985,27 @@ function World({
           </div>
         ) : page === 2 ? (
           <section>
-            <h2>Друзья и участники</h2>
-            <input
-              placeholder="Найти по имени или ID"
-              value={q}
-              onChange={(e) => Q(e.target.value)}
-            />
-            {others
-              .filter(
-                (x) =>
-                  x.name.toLowerCase().includes(q.trim().toLowerCase()) ||
-                  String(x.id) === q.trim().replace(/^(?:id|№)\s*/i, ""),
-              )
-              .sort((a, b) => Number(incoming(b.id)) - Number(incoming(a.id)))
-              .map((x) => row(x))}
-            {!others.length && (
-              <p>
-                Вы первый участник. Пригласите друзей по ссылке на сервер с
-                кодом регистрации.
-              </p>
+            <h2>Друзья</h2>
+            {confirmed.length ? (
+              <>
+                <input
+                  placeholder="Найти друга по имени или ID"
+                  value={q}
+                  onChange={(e) => Q(e.target.value)}
+                />
+                {matches.length ? (
+                  matches.map((x) => row(x))
+                ) : (
+                  <p>Среди друзей совпадений нет.</p>
+                )}
+              </>
+            ) : (
+              <>
+                <p>
+                  Пока нет друзей. Нажмите на имя в чате и выберите «Дружить».
+                </p>
+                <button onClick={() => go(13)}>Перейти в чат</button>
+              </>
             )}
           </section>
         ) : page === 3 ? (
@@ -1029,6 +1051,12 @@ function World({
         ) : page === 5 ? (
           <section>
             <h2>Уведомления</h2>
+            {requests.length > 0 && (
+              <>
+                <h3>Заявки в друзья</h3>
+                {requests.map((x) => row(x))}
+              </>
+            )}
             {alerts.map((a) => (
               <button
                 className="row"
@@ -1045,7 +1073,7 @@ function World({
                 Прочитать все
               </button>
             ) : (
-              <p>Уведомлений пока нет</p>
+              !requests.length && <p>Уведомлений пока нет</p>
             )}
           </section>
         ) : page === 6 ? (
