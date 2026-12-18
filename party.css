@@ -1,0 +1,404 @@
+.party {
+  max-width: 1220px;
+  margin: auto;
+}
+.club {
+  margin: 20px 0;
+  padding: clamp(24px, 5vw, 70px);
+  position: relative;
+  overflow: hidden;
+  border-radius: 26px;
+  background:
+    radial-gradient(ellipse at 80% 35%, #168580, transparent 44%),
+    linear-gradient(120deg, #241946, #452895 62%, #1f1345);
+}
+.club:before,
+.arena:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(1px 1px at 18% 37%, white, transparent) 0 0/47px 49px,
+    radial-gradient(1.5px 1.5px at 85% 77%, #ffecd9, transparent) 0 0/91px 81px;
+  opacity: 0.55;
+}
+.club strong {
+  letter-spacing: 0.28em;
+  color: #85ffdd;
+}
+.club p {
+  color: #ddd1fc;
+}
+.club .glass {
+  position: absolute;
+  right: 12%;
+  height: 80%;
+  top: 10%;
+  width: 22%;
+}
+.party-menu {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.party-menu button {
+  background: #1b1a2b;
+  padding: 26px 10px;
+  flex-direction: column;
+  margin: 0;
+}
+.party-menu svg {
+  color: #bc9aff;
+  width: 30px;
+  height: 30px;
+}
+.party-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(275px, 30%);
+  gap: 16px;
+}
+.tools,
+.ticker,
+.controls,
+.actions,
+.roomchat form,
+.catalog {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tools {
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.tools div {
+  flex: 1;
+}
+.party button {
+  font-size: 14px;
+  padding: 11px 13px;
+}
+.arena {
+  --t: #492e89;
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    var(--t),
+    #15132a 66%,
+    #141324
+  );
+  padding: 16px 8px 6px;
+}
+.theme1 {
+  --t: #136865;
+}
+.theme2 {
+  --t: #88295c;
+}
+.ticker {
+  gap: 12px;
+  height: 34px;
+  font-size: 17px;
+  font-weight: 800;
+}
+.ticker b {
+  background: #ffffff14;
+  border-radius: 30px;
+  color: #ffdf97;
+  padding: 6px 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.mat {
+  width: min(100%, 490px, 57vh);
+  position: relative;
+  aspect-ratio: 1;
+  margin: 6px auto 12px;
+  container-type: inline-size;
+}
+.felt,
+.dial {
+  position: absolute;
+  inset: 10%;
+  border-radius: 100%;
+  border: 2px solid #d5adff;
+  background: radial-gradient(circle, #141333 0%, var(--t) 76%);
+  box-shadow:
+    0 0 0 7px #150d34,
+    0 0 0 9px #9289ffa6,
+    0 0 26px #9a5aff88,
+    inset 0 0 24px #0d0929;
+}
+.dial {
+  inset: 21%;
+  border: 1px dashed #c0afff55;
+  background: none;
+  box-shadow:
+    0 0 0 9px #ffffff05,
+    0 0 0 10px #ffffff14;
+}
+.mat .glass {
+  position: absolute;
+  width: 14%;
+  height: 34%;
+  left: 43%;
+  top: 33%;
+}
+.party .seat {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 12cqw;
+  height: 12cqw;
+  padding: 0;
+  margin: 0;
+  border-radius: 50%;
+  border: 2px solid #83d4ff;
+  background: #211f39;
+  box-shadow: 0 0 0 4px #17152d;
+  transition:
+    left 0.95s,
+    top 0.95s,
+    box-shadow 0.3s;
+}
+.seat .avatar {
+  width: 100% !important;
+  height: 100% !important;
+}
+.party .pink {
+  border-color: #ff96cb;
+}
+.party .golden {
+  border-color: #ffe58f;
+  box-shadow:
+    0 0 0 4px #e9a12d,
+    0 0 28px 5px #ffbe41aa;
+}
+.party .rose {
+  box-shadow:
+    0 0 0 4px #f4499e,
+    0 0 26px #ff87c7;
+}
+.seat small {
+  background: #14132aee;
+  color: #fff;
+  position: absolute;
+  top: 90%;
+  padding: 2px 7px;
+  white-space: nowrap;
+  border-radius: 14px;
+  font-size: clamp(10px, 2.7cqw, 13px);
+  font-weight: 700;
+  max-width: 21cqw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.party .empty {
+  border-style: dashed;
+  color: #b0c3dd;
+}
+.moving {
+  z-index: 2;
+}
+.love,
+.parcel {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  font-size: 9cqw;
+  pointer-events: none;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  animation: pulse 0.75s infinite alternate;
+}
+.parcel {
+  animation: deliver 1.7s ease both;
+}
+@keyframes pulse {
+  to {
+    transform: translate(-50%, -50%) scale(1.3);
+    filter: drop-shadow(0 0 14px hotpink);
+  }
+}
+@keyframes deliver {
+  from {
+    top: 10%;
+    left: 50%;
+    opacity: 0.1;
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.6);
+  }
+}
+.controls {
+  min-height: 55px;
+}
+.actions {
+  border-top: 1px solid #ffffff14;
+  margin-top: 10px;
+}
+.actions button {
+  background: none;
+  flex-direction: column;
+  flex: 1;
+  color: #d8d2ef;
+  font-size: 12px;
+  padding: 9px 1px;
+  gap: 5px;
+  margin: 0;
+}
+.actions svg {
+  width: 20px;
+  color: #c2a3ff;
+}
+.roomchat {
+  padding: 18px;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+}
+.roomchat details {
+  flex: 1;
+  position: relative;
+}
+.roomchat summary {
+  cursor: pointer;
+  font-size: 17px;
+  font-weight: 800;
+}
+.roomchat summary small {
+  display: inline;
+  margin-left: 8px;
+}
+.lines {
+  position: absolute;
+  inset: 40px 0 64px;
+  overflow: auto;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.lines div {
+  padding: 8px 0;
+}
+.lines button {
+  background: none;
+  padding: 0;
+  color: #dbadff;
+  margin: 0 5px;
+}
+.lines small {
+  display: inline;
+  font-size: 11px;
+}
+.event {
+  color: #adaac6;
+  font-size: 13px;
+}
+.roomchat form {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  gap: 6px;
+}
+.roomchat input {
+  font-size: 14px;
+}
+.party dialog {
+  width: min(490px, 94%);
+  max-height: 86dvh;
+}
+.dismiss {
+  float: right;
+}
+.party label,
+.party select {
+  display: block;
+  margin: 14px 0;
+  width: 100%;
+}
+.entry {
+  border-top: 1px solid #ffffff18;
+  padding: 12px 0;
+}
+.entry small {
+  margin-bottom: 6px;
+}
+.catalog {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.catalog button {
+  display: block;
+  padding: 9px 1px;
+  font-size: 13px;
+}
+.simple .party * {
+  animation: none !important;
+  transition: none !important;
+}
+@media (max-width: 1020px) {
+  .party-layout {
+    grid-template-columns: 100%;
+  }
+  .roomchat details[open] {
+    min-height: 320px;
+  }
+  .party-menu {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .party-menu button {
+    font-size: 13px;
+    min-height: 100px;
+  }
+  .party .tools button {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .arena {
+    padding: 12px 4px 2px;
+  }
+  .mat {
+    margin: 4px auto 12px;
+  }
+  .controls button {
+    font-size: 12px;
+    padding: 11px 9px;
+  }
+  .ticker {
+    font-size: 14px;
+  }
+  .club p {
+    max-width: 60%;
+  }
+  .club .glass {
+    right: 8%;
+  }
+  .club h1 {
+    font-size: 7vw;
+  }
+  .party-layout {
+    gap: 10px;
+  }
+  .actions button {
+    font-size: 11px;
+  }
+  .tools {
+    gap: 4px;
+  }
+  .party dialog {
+    padding: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .party * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

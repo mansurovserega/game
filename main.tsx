@@ -1,3 +1,4 @@
+import Party from "./Party";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -63,6 +64,7 @@ const names = [
   "Serega",
   "Общий чат",
   "Игровая группа",
+  "Дима",
 ];
 const cities = ["Москва", "Павлодар", "Алматы"];
 const avatars = names.map((seed, i) =>
@@ -71,7 +73,7 @@ const avatars = names.map((seed, i) =>
     backgroundColor: [["f7b6aa", "aea7ff", "95dcff", "ef9cd4"][i % 4]],
   }).toDataUri(),
 );
-const initial = {
+export const initial = {
   name: "Serega",
   city: "Павлодар",
   bio: "Люблю общение, игры и новые знакомства.",
@@ -205,23 +207,6 @@ function App() {
     H(3);
     if (n) money(n, games[game]);
   };
-  const spin = () => {
-    A(list[pick(list.length)]);
-    H(1);
-  };
-  useEffect(() => {
-    if (game === 0 && phase === 1) {
-      const t = setTimeout(() => H(2), s.simple ? 50 : 1600);
-      return () => clearTimeout(t);
-    }
-    if (game === 0 && phase === 2) {
-      const t = setTimeout(
-        () => finish("Время вышло. Ход передан.", 20),
-        20000,
-      );
-      return () => clearTimeout(t);
-    }
-  }, [phase, game, s.simple]);
   const profile = (i: number) => (
     <center>
       {avatar(i, 126)}
@@ -239,172 +224,135 @@ function App() {
       </p>
     </center>
   );
-  const room = game >= 0 && (
-    <section>
-      <button onClick={() => go(2)}>← Все игры</button>
-      <center>
-        <img
-          className={phase === 1 && game === 0 ? "spin" : ""}
-          width="112"
-          src={art[game]}
-        />
-        <h2>{games[game]}</h2>
-        <p>Демораунд · соперники — боты</p>
-        {phase === 3 ? (
-          <>
-            <h3>{result}</h3>
-            {game === 1 && chosen.includes(0) && visible(0) && (
+  const room =
+    game === 0 ? (
+      <Party
+        {...{ s, patch, money, avatar, names, profile }}
+        back={() => go(2)}
+      />
+    ) : (
+      game > 0 && (
+        <section>
+          <button onClick={() => go(2)}>← Все игры</button>
+          <center>
+            <img width="112" src={art[game]} />
+            <h2>{games[game]}</h2>
+            <p>Демораунд · соперники — боты</p>
+            {phase === 3 ? (
               <>
-                <p>Приватная оценка Алине</p>
+                <h3>{result}</h3>
+                {game === 1 && chosen.includes(0) && visible(0) && (
+                  <>
+                    <p>Приватная оценка Алине</p>
+                    {[1, 2, 3, 4, 5].map((x) => (
+                      <button
+                        key={x}
+                        onClick={() => {
+                          R("Оценка сохранена в этом раунде · " + x + " ★");
+                          C([]);
+                        }}
+                      >
+                        {x} ★
+                      </button>
+                    ))}
+                  </>
+                )}
+                <p />
+                <button
+                  className="primary"
+                  onClick={() => {
+                    H(0);
+                    C([]);
+                  }}
+                >
+                  Ещё раунд
+                </button>
+              </>
+            ) : game === 1 ? (
+              <>
+                <p>Кто вам понравился?</p>
+                {[0, 1, 3, 5, 7].filter(visible).map((i) => (
+                  <button
+                    key={i}
+                    className={chosen.includes(i) ? "active" : ""}
+                    onClick={() =>
+                      C(
+                        chosen.includes(i)
+                          ? chosen.filter((x) => x !== i)
+                          : [...chosen, i],
+                      )
+                    }
+                  >
+                    {names[i]}
+                  </button>
+                ))}
+                <p />
+                <button
+                  className="primary"
+                  onClick={() => {
+                    if (chosen.includes(0))
+                      patch({ matches: [...new Set([...matches, 0])] });
+                    finish(
+                      chosen.includes(0)
+                        ? "Взаимная стрелочка с Алиной!"
+                        : "Нет взаимных стрелочек",
+                      30,
+                    );
+                  }}
+                >
+                  Подтвердить выбор ({chosen.length})
+                </button>
+              </>
+            ) : game === 2 ? (
+              <>
+                <p>
+                  Ваша роль — комиссар.{" "}
+                  {phase === 0
+                    ? "Ночь. Кого проверить?"
+                    : names[target] +
+                      (target === 2 ? " — мафия" : " — мирный игрок") +
+                      ". День. Голосуйте против подозреваемого."}
+                </p>
+                {people.slice(0, 5).map((i) => (
+                  <button
+                    key={i}
+                    onClick={() => {
+                      if (!phase) {
+                        A(i);
+                        H(1);
+                      } else
+                        finish(
+                          i === 2
+                            ? "Город победил!"
+                            : "Мафия победила. Макс избежал ареста.",
+                          i === 2 ? 150 : 50,
+                        );
+                    }}
+                  >
+                    {names[i]}
+                  </button>
+                ))}
+              </>
+            ) : (
+              <>
+                <p>Угадайте число от 1 до 5 · бесплатно</p>
                 {[1, 2, 3, 4, 5].map((x) => (
                   <button
                     key={x}
                     onClick={() => {
-                      R("Оценка сохранена в этом раунде · " + x + " ★");
-                      C([]);
+                      const y = pick(5) + 1;
+                      finish(x === y ? "Угадали!" : "Выпало " + y);
                     }}
                   >
-                    {x} ★
+                    {x}
                   </button>
                 ))}
               </>
             )}
-            <p />
-            <button
-              className="primary"
-              onClick={() => {
-                H(0);
-                C([]);
-              }}
-            >
-              Ещё раунд
-            </button>
-          </>
-        ) : game === 0 ? (
-          <>
-            {list.slice(0, 9).map((i) => (
-              <button key={i} onClick={() => open(i)}>
-                {avatar(i, 34)}
-              </button>
-            ))}
-            <p />
-            {phase === 0 ? (
-              <button
-                className="primary"
-                disabled={list.length < 2}
-                onClick={spin}
-              >
-                Крутить бутылочку
-              </button>
-            ) : phase === 1 ? (
-              "Вращение…"
-            ) : (
-              <>
-                <h3>
-                  {s.name} и {names[target]}
-                </h3>
-                <p>Виртуальный поцелуй? На ответ 20 секунд.</p>
-                <button
-                  className="primary"
-                  onClick={() =>
-                    finish(
-                      pick(2) ? "Взаимный поцелуй!" : "Нет взаимного согласия",
-                      20,
-                    )
-                  }
-                >
-                  Согласиться
-                </button>
-                <button onClick={() => finish("Ход передан", 20)}>
-                  Отказаться
-                </button>
-              </>
-            )}
-          </>
-        ) : game === 1 ? (
-          <>
-            <p>Кто вам понравился?</p>
-            {[0, 1, 3, 5, 7].filter(visible).map((i) => (
-              <button
-                key={i}
-                className={chosen.includes(i) ? "active" : ""}
-                onClick={() =>
-                  C(
-                    chosen.includes(i)
-                      ? chosen.filter((x) => x !== i)
-                      : [...chosen, i],
-                  )
-                }
-              >
-                {names[i]}
-              </button>
-            ))}
-            <p />
-            <button
-              className="primary"
-              onClick={() => {
-                if (chosen.includes(0))
-                  patch({ matches: [...new Set([...matches, 0])] });
-                finish(
-                  chosen.includes(0)
-                    ? "Взаимная стрелочка с Алиной!"
-                    : "Нет взаимных стрелочек",
-                  30,
-                );
-              }}
-            >
-              Подтвердить выбор ({chosen.length})
-            </button>
-          </>
-        ) : game === 2 ? (
-          <>
-            <p>
-              Ваша роль — комиссар.{" "}
-              {phase === 0
-                ? "Ночь. Кого проверить?"
-                : names[target] +
-                  (target === 2 ? " — мафия" : " — мирный игрок") +
-                  ". День. Голосуйте против подозреваемого."}
-            </p>
-            {people.slice(0, 5).map((i) => (
-              <button
-                key={i}
-                onClick={() => {
-                  if (!phase) {
-                    A(i);
-                    H(1);
-                  } else
-                    finish(
-                      i === 2
-                        ? "Город победил!"
-                        : "Мафия победила. Макс избежал ареста.",
-                      i === 2 ? 150 : 50,
-                    );
-                }}
-              >
-                {names[i]}
-              </button>
-            ))}
-          </>
-        ) : (
-          <>
-            <p>Угадайте число от 1 до 5 · бесплатно</p>
-            {[1, 2, 3, 4, 5].map((x) => (
-              <button
-                key={x}
-                onClick={() => {
-                  const y = pick(5) + 1;
-                  finish(x === y ? "Угадали!" : "Выпало " + y);
-                }}
-              >
-                {x}
-              </button>
-            ))}
-          </>
-        )}
-      </center>
-    </section>
-  );
+          </center>
+        </section>
+      )
+    );
   return (
     <div className={s.simple ? "simple" : ""}>
       <aside>
@@ -793,6 +741,7 @@ function App() {
           <button
             onClick={() => {
               localStorage.removeItem("orbita");
+              localStorage.removeItem("kiss");
               location.reload();
             }}
           >

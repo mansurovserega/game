@@ -31,8 +31,11 @@ try {
         s.items.length === 1,
     );
     await click("Бутылочка");
-    await click("Крутить бутылочку");
-    await click("Отказаться");
+    await click("Быстрая игра");
+    await p.locator(".mat").waitFor();
+    await p.screenshot({ path: ".test-room" + width + ".png" });
+    assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+    await p.getByLabel("Выйти из-за стола").click();
     await click("Игры");
     await click("Стрелочки");
     await click("Алина");
@@ -50,4 +53,3 @@ try {
 } finally {
   await browser.close();
 }
-
