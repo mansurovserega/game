@@ -740,6 +740,24 @@ function World({
           {badge(new Set(unread.map((x) => x.sender)).size)}
         </button>
       </header>
+      {page === 0 && (
+        <div className="oc-home home-profile">
+          {" "}
+          <div className="oc-account">
+            <button onClick={() => go(3)}>
+              {face(u, 46)}
+              <span>
+                {u.name}
+                <small>Добро пожаловать в Орбиту!</small>
+              </span>
+            </button>
+            <button onClick={() => go(4)}>
+              <img src={coin} alt="" />
+              {me.balance} OC
+            </button>
+          </div>
+        </div>
+      )}
       <nav className="oc-nav">
         {[House, Gamepad2, Users, UserRound].map((Icon, n) => (
           <button
@@ -752,7 +770,7 @@ function World({
           </button>
         ))}
       </nav>
-      <main>
+      <main key={page === 0 ? "home" : "other"}>
         {room && page !== 1 && (
           <button className="primary" onClick={() => go(1)}>
             Вернуться · {games[room.kind]}
@@ -778,19 +796,6 @@ function World({
                 )}
               </section>
             )}
-            <div className="oc-account">
-              <button onClick={() => go(3)}>
-                {face(u, 46)}
-                <span>
-                  {u.name}
-                  <small>Добро пожаловать в Орбиту!</small>
-                </span>
-              </button>
-              <button onClick={() => go(4)}>
-                <img src={coin} alt="" />
-                {me.balance} OC
-              </button>
-            </div>
             {!claimed ? (
               <button
                 className="oc-card oc-reward"

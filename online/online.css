@@ -263,3 +263,27 @@ header.oc-head,
 .gate button svg {vertical-align:middle;margin-right:8px}
 .oc-home .welcome {background:linear-gradient(120deg,#422065,#201735);border:1px solid #935dd2;padding:16px;border-radius:18px;margin-bottom:12px}
 .welcome small{color:#e5caff}.welcome p{line-height:1.5}.welcome button{margin-right:8px}
+
+/* Only the home feed scrolls. The two top rows keep their natural height. */
+#root:has(> .home-profile) {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+}
+#root:has(> .home-profile) > :is(header.oc-head, .home-profile, main) {
+  width: 100%;
+  max-width: 710px;
+  margin: 0 auto;
+}
+#root > .home-profile {
+  padding: 0 clamp(12px, 3.6vw, 16px) 10px;
+  background: #100d20;
+}
+#root:has(> .home-profile) > main {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  min-height: 0;
+}

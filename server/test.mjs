@@ -311,6 +311,9 @@ try {
     });
     splash.on("pageerror", (e) => errors.push(e.message));
     splash.setDefaultTimeout(8000);
+    await splash.route("**/auth/vk/onetap", (route) =>
+      route.fulfill({ status: 503 }),
+    );
     await splash.route(
       "**/api/config",
       (route) => route.fulfill({ status: 503, json: { maintenance: true } }),
@@ -334,13 +337,30 @@ try {
     assert.equal(await splash.locator("#percent").innerText(), "10%");
     await splash.locator("#launch").waitFor({ state: "detached" });
     await splash.goto(url + "/?" + vk.launch);
-    await splash.locator(".oc-home").waitFor();
+    await splash.locator("main .oc-home").waitFor();
     await splash.locator("#launch").waitFor({ state: "detached" });
     assert(await splash.evaluate(() => performance.now() >= 1500));
+    await splash.setViewportSize({ width: 375, height: 568 });
+    const positions = await splash.evaluate(async () => {
+      const main = document.querySelector("main");
+      const measure = () =>
+        [
+          ".oc-brand",
+          ".oc-account button:first-child",
+          ".oc-account button:last-child",
+          "main .oc-card",
+        ].map((q) => document.querySelector(q).getBoundingClientRect().top);
+      const before = measure();
+      main.scrollTop = 300;
+      await new Promise(requestAnimationFrame);
+      return [before, measure()];
+    });
+    assert.deepEqual(positions[0].slice(0, 3), positions[1].slice(0, 3));
+    assert(positions[0][3] > positions[1][3]);
     await splash.getByText("Игры", { exact: true }).click();
     assert.equal(await splash.locator("#launch").count(), 0);
     await splash.reload();
-    await splash.locator(".oc-home").waitFor();
+    await splash.locator("main .oc-home").waitFor();
     await splash.locator("#launch").waitFor({ state: "detached" });
     const newVk = query.replace("user_id=123", "user_id=456");
     const firstLaunch =
@@ -363,7 +383,7 @@ try {
       } else await route.continue();
     });
     await splash.goto(firstLaunch);
-    await splash.locator(".oc-home").waitFor();
+    await splash.locator("main .oc-home").waitFor();
     await splash.getByText("Пропустить").click();
     await splash.goto(firstLaunch);
     await splash.locator("#launch").waitFor({ state: "detached" });
@@ -379,11 +399,15 @@ try {
         });
         p.on("pageerror", (e) => errors.push(e.message));
         p.setDefaultTimeout(5000);
+        // Exercise the local fallback without external VK ID requests.
+        await p.route("**/auth/vk/onetap", (route) =>
+          route.fulfill({ status: 503 }),
+        );
         await p.goto(url);
-        await p.locator(".gate").waitFor();
+        await p.getByText("Войти через VK", { exact: true }).waitFor();
         await auth(reg(i));
         await p.goto(url + "/?" + reg(i).launch);
-        await p.locator(".oc-home").waitFor();
+        await p.locator("main .oc-home").waitFor();
         await p.screenshot({ path: ".test-live" + i + ".png" });
         await p.getByText("Игры", { exact: true }).click();
         return p;
