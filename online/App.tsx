@@ -765,21 +765,20 @@ function World({
           {badge(new Set(unread.map((x) => x.sender)).size)}
         </button>
       </header>
-      <div className="oc-home home-profile">
-        <div className="oc-account">
-          <button onClick={() => go(3)}>
-            {face(u, 46)}
-            <span>
-              {u.name}
-              <small>Добро пожаловать в Орбиту!</small>
-            </span>
-          </button>
-          <button onClick={() => go(4)}>
-            <img src={coin} alt="" />
-            {me.balance} OC
-          </button>
+      {![2, 3, 13].includes(page) && (
+        <div className="oc-home home-profile">
+          <div className="oc-account">
+            <button onClick={() => go(3)}>
+              {face(u, 46)}
+              <span>{u.name}</span>
+            </button>
+            <button onClick={() => go(4)}>
+              <img src={coin} alt="" />
+              {me.balance} OC
+            </button>
+          </div>
         </div>
-      </div>
+      )}
       <nav className="oc-nav">
         {nav.map(([n, label, Icon]) => (
           <button

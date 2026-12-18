@@ -373,7 +373,19 @@ try {
     for (const title of ["Друзья", "Профиль", "Чат", "Играть"]) {
       await splash.locator(".oc-nav").getByText(title, { exact: true }).click();
       await splash.locator("main").evaluate((node) => (node.scrollTop = 300));
-      assert.deepEqual(await panels(), fixed);
+      assert.deepEqual(
+        await panels(),
+        title === "Играть" ? fixed : [fixed[0], fixed[2]],
+      );
+      if (title !== "Играть")
+        assert.equal(
+          await splash.evaluate(
+            () =>
+              document.querySelector("main").getBoundingClientRect().top -
+              document.querySelector(".oc-head").getBoundingClientRect().bottom,
+          ),
+          0,
+        );
     }
     assert.equal(await splash.locator("#launch").count(), 0);
     await splash.reload();

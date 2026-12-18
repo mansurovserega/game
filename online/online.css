@@ -281,8 +281,8 @@ header.oc-head,
   margin-right: 8px;
 }
 
-html:has(.home-profile),
-body:has(.home-profile) {
+html:has(.oc-head),
+body:has(.oc-head) {
   overflow: hidden;
   overscroll-behavior: none;
 }
@@ -291,7 +291,7 @@ body:has(.home-profile) {
     font-size: 16px;
   }
 }
-#root:has(> .home-profile) {
+#root:has(> .oc-head) {
   position: fixed;
   inset: var(--app-top, 0) 0 auto;
   height: var(--app-height, 100dvh);
@@ -300,8 +300,7 @@ body:has(.home-profile) {
   grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
 }
-#root:has(> .home-profile)
-  > :is(header.oc-head, .home-profile, main, nav.oc-nav) {
+#root:has(> .oc-head) > :is(header.oc-head, .home-profile, main, nav.oc-nav) {
   position: static;
   width: 100%;
   max-width: 710px;
@@ -311,7 +310,8 @@ body:has(.home-profile) {
   padding: 0 clamp(12px, 3.6vw, 16px) 10px;
   background: #100d20;
 }
-#root:has(> .home-profile) > main {
+#root:has(> .oc-head) > main {
+  grid-row: 3;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   min-height: 0;
@@ -320,7 +320,7 @@ body:has(.home-profile) {
 body:has(.oc-head) {
   --nav-bottom: max(3px, calc(env(safe-area-inset-bottom, 0px) - 16px));
 }
-#root:has(> .home-profile) > nav.oc-nav {
+#root:has(> .oc-head) > nav.oc-nav {
   grid-row: 4;
 }
 body:has(.oc-head) main {
