@@ -101,7 +101,7 @@ app.use((req, res, next) => {
   res.set("X-Content-Type-Options", "nosniff");
   res.set(
     "Content-Security-Policy",
-    "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'",
+    "default-src 'self'; connect-src 'self' wss: https://id.vk.ru https://login.vk.ru https://api.vk.ru https://id.vk.com; frame-src 'self' https://id.vk.com https://id.vk.ru https://login.vk.ru; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'",
   );
   next();
 });
@@ -109,7 +109,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "vk-callback-1" });
+    res.json({ ok: true, database, release: "vk-onetap-1" });
   } catch {
     res.status(503).json({ ok: false });
   }

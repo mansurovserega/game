@@ -2,7 +2,7 @@ import { randomBytes, createHash } from "node:crypto";
 import { rateLimit } from "express-rate-limit";
 
 export function installVkAuth(app, session, request = fetch) {
-  const client = process.env.VK_ID_CLIENT_ID || process.env.VK_APP_ID;
+  const client = process.env.VK_ID_CLIENT_ID || "54977477";
   const origin =
     process.env.ORIGIN ||
     process.env.RENDER_EXTERNAL_URL ||
@@ -37,7 +37,7 @@ export function installVkAuth(app, session, request = fetch) {
       next();
     },
   );
-  app.get("/auth/vk", (_, res) => {
+  app.get(["/auth/vk", "/auth/vk/onetap"], (req, res) => {
     const verifier = random(),
       state = random();
     store(res, { verifier, state }, 600000);
@@ -49,6 +49,13 @@ export function installVkAuth(app, session, request = fetch) {
       code_challenge: createHash("sha256").update(verifier).digest("base64url"),
       code_challenge_method: "S256",
     });
+    if (req.path.endsWith("/onetap"))
+      return res.json({
+        app: Number(client),
+        redirectUrl: redirect,
+        state,
+        codeChallenge: params.get("code_challenge"),
+      });
     res.redirect("https://id.vk.com/authorize?" + params);
   });
   async function post(path, fields) {

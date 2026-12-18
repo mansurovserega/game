@@ -39,6 +39,15 @@ const get = (path, cookie = "", method = "GET") =>
 const cookie = (r) => r.headers.getSetCookie().at(-1).split(";")[0];
 try {
   assert.equal((await get("/callback?state=bad")).status, 400);
+  const widget = await get("/onetap");
+  const config = await widget.json();
+  assert.equal(config.app, Number(process.env.VK_ID_CLIENT_ID || 54977477));
+  challenge = config.codeChallenge;
+  const result = await get(
+    "/callback?code=widget&device_id=d&state=" + config.state,
+    cookie(widget),
+  );
+  assert.equal(result.headers.get("location"), "/?vk_complete=1");
   const start = await get("");
   const params = new URL(start.headers.get("location")).searchParams;
   challenge = params.get("code_challenge");

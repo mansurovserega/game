@@ -60,4 +60,4 @@ docker compose start app
 
 ## Вход через VK ID в браузере
 
-В настройках веб-клиента VK ID разрешите домен orbita-vadg.onrender.com и точный адрес возврата https://orbita-vadg.onrender.com/auth/vk/callback без завершающего слеша. Для другого хоста задайте ORIGIN с HTTPS. Если ID веб-клиента отличается от VK_APP_ID, задайте VK_ID_CLIENT_ID в Render. Кнопка входа запускает /auth/vk, а /auth/vk/callback принимает только ответ на начатый вход. Состояние входа хранится в памяти одного процесса до десяти минут.
+В настройках веб-клиента VK ID разрешите домен orbita-vadg.onrender.com и точный адрес возврата https://orbita-vadg.onrender.com/auth/vk/callback без завершающего слеша. Для другого хоста задайте ORIGIN с HTTPS. Если ID веб-клиента отличается от 54977477, задайте VK_ID_CLIENT_ID в Render. Кнопка входа запускает /auth/vk, а /auth/vk/callback принимает только ответ на начатый вход. Состояние входа хранится в памяти одного процесса до десяти минут.

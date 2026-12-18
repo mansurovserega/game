@@ -380,7 +380,7 @@ try {
         p.on("pageerror", (e) => errors.push(e.message));
         p.setDefaultTimeout(5000);
         await p.goto(url);
-        await p.getByText("Войти через VK").waitFor();
+        await p.locator(".gate").waitFor();
         await auth(reg(i));
         await p.goto(url + "/?" + reg(i).launch);
         await p.locator(".oc-home").waitFor();

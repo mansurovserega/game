@@ -158,28 +158,102 @@ const stamp = (t: number) =>
 const day = (t: number) => Math.floor((t + 10800000) / 86400000);
 const badge = (n: number) =>
   n > 0 ? <b className="oc-badge">{n > 99 ? "99+" : n}</b> : null;
+const mini =
+  new URLSearchParams(location.search).has("vk_app_id") ||
+  bridge.isEmbedded() ||
+  bridge.isWebView();
 function Login({ appId }: { appId: string }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const [fallback, showFallback] = useState(false);
+  useEffect(() => {
+    if (mini || !frame.current) return;
+    let closed = false,
+      dispose = () => {};
+    const fail = () => {
+      if (!closed) showFallback(true);
+    };
+    async function render() {
+      const [VKID, response] = await Promise.all([
+        import("@vkid/sdk"),
+        fetch("/auth/vk/onetap", {
+          cache: "no-store",
+          signal: AbortSignal.timeout(8000),
+        }),
+      ]);
+      if (!response.ok) throw Error();
+      const { app, redirectUrl, state, codeChallenge } = await response.json();
+      if (closed || !frame.current) return;
+      VKID.Config.init({
+        app,
+        redirectUrl,
+        state,
+        codeChallenge,
+        responseMode: VKID.ConfigResponseMode.Callback,
+        source: VKID.ConfigSource.LOWCODE,
+        scope: "",
+      });
+      const widget = new VKID.OneTap();
+      dispose = () => widget.close();
+      widget
+        .render({
+          container: frame.current,
+          scheme: VKID.Scheme.DARK,
+          showAlternativeLogin: true,
+        })
+        .on(VKID.WidgetEvents.ERROR, fail)
+        .on(
+          VKID.OneTapInternalEvents.LOGIN_SUCCESS,
+          ({ code, device_id }: { code: string; device_id: string }) => {
+            if (closed) return;
+            if (!code || !device_id) return fail();
+            location.replace(
+              "/auth/vk/callback?" +
+                new URLSearchParams({ code, device_id, state }),
+            );
+          },
+        );
+    }
+    render().catch(fail);
+    return () => {
+      closed = true;
+      dispose();
+    };
+  }, []);
+  if (mini)
+    return (
+      <div className="gate">
+        <section>Откройте Орбиту заново во ВКонтакте.</section>
+      </div>
+    );
   return (
     <div className="gate">
       <section>
         <img src={planet} width="86" />
         <h1>ОРБИТА</h1>
         <p>Игры и общение с друзьями</p>
-        <button
-          style={{ background: "#0077ff", color: "white", padding: 16 }}
-          onClick={() => location.assign("/auth/vk")}
-        >
-          <svg
-            width="25"
-            height="25"
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            aria-hidden
+        <div
+          hidden={fallback}
+          ref={frame}
+          aria-label="Войти через VK"
+          style={{ width: "100%", minHeight: 48 }}
+        />
+        {fallback && (
+          <button
+            style={{ background: "#0077ff", color: "white", padding: 16 }}
+            onClick={() => location.assign("/auth/vk")}
           >
-            <path d="M1 5h4c.3 5 2.5 8 4.5 8.5V5h3.8v5c2.6-.3 5-3 5.8-5H23c-.7 3-3 6-5.4 7.2 2.4 1 5 4 6 7h-4.3c-1-2.5-3.4-5-6-5.3v5.3C5.6 19.2 1.4 14 1 5Z" />
-          </svg>{" "}
-          Войти через VK
-        </button>
+            <svg
+              width="25"
+              height="25"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              aria-hidden
+            >
+              <path d="M1 5h4c.3 5 2.5 8 4.5 8.5V5h3.8v5c2.6-.3 5-3 5.8-5H23c-.7 3-3 6-5.4 7.2 2.4 1 5 4 6 7h-4.3c-1-2.5-3.4-5-6-5.3v5.3C5.6 19.2 1.4 14 1 5Z" />
+            </svg>{" "}
+            Войти через VK
+          </button>
+        )}
         <button onClick={() => location.assign("https://vk.com/app" + appId)}>
           Открыть внутри ВКонтакте
         </button>
@@ -913,7 +987,7 @@ function World({
               <button className="primary">Сохранить</button>
             </form>
             <button onClick={() => go(4)}>Кошелёк · {me.balance} OC</button>
-            <button onClick={logout}>Выйти</button>
+            {!mini && <button onClick={logout}>Выйти</button>}
           </section>
         ) : page === 4 ? (
           <section>
