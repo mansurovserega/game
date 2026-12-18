@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build --base=./",
     "standalone": "node standalone.mjs",
-    "test": "node standalone.mjs && node smoke.mjs && node party.test.mjs && node arrows.test.mjs"
+    "test": "node standalone.mjs && node smoke.mjs && node party.test.mjs && node arrows.test.mjs && node mafia.test.mjs"
   },
   "repository": {
     "type": "git",

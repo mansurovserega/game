@@ -1,3 +1,4 @@
+import Mafia, { MafiaStats } from "./Mafia";
 import Arrows, { ArrowStats } from "./Arrows";
 import Party from "./Party";
 import { useState, useEffect, useRef } from "react";
@@ -116,15 +117,18 @@ function App() {
   useEffect(() => {
     localStorage.orbita = JSON.stringify(s);
   }, [s]);
-  const [page, P] = useState(sessionStorage.arrowRound ? 2 : 0),
+  const [page, P] = useState(
+      sessionStorage.arrowRound || sessionStorage.midnight ? 2 : 0,
+    ),
     [modal, M] = useState(""),
     [who, W] = useState(0),
     [thread, T] = useState(0),
     [idx, I] = useState(0),
     [filter, F] = useState(""),
-    [game, G] = useState(sessionStorage.arrowRound ? 1 : -1),
+    [game, G] = useState(
+      sessionStorage.arrowRound ? 1 : sessionStorage.midnight ? 2 : -1,
+    ),
     [phase, H] = useState(0),
-    [target, A] = useState(0),
     [result, R] = useState(""),
     [msg, B] = useState(""),
     [rank, L] = useState(0);
@@ -134,6 +138,17 @@ function App() {
     else dialog.current?.close();
   }, [modal]);
   const go = (i: number) => {
+    if (game === 2 && sessionStorage.midnight) {
+      const g = JSON.parse(sessionStorage.midnight).game;
+      if (
+        g &&
+        g.me >= 0 &&
+        !g.dead.includes(g.me) &&
+        !["end", "count"].includes(g.phase) &&
+        !confirm("Покинуть партию? Игра с ботами будет остановлена.")
+      )
+        return;
+    }
     P(i);
     M("");
     G(-1);
@@ -250,8 +265,13 @@ function App() {
         {...{ s, patch, money, avatar, names, profile }}
         back={() => go(2)}
       />
+    ) : game === 2 ? (
+      <Mafia
+        {...{ s, patch, money, avatar, names, profile }}
+        back={() => go(2)}
+      />
     ) : (
-      game > 1 && (
+      game > 2 && (
         <section>
           <button onClick={() => go(2)}>← Все игры</button>
           <center>
@@ -271,38 +291,9 @@ function App() {
                   Ещё раунд
                 </button>
               </>
-            ) : game === 2 ? (
-              <>
-                <p>
-                  Ваша роль — комиссар.{" "}
-                  {phase === 0
-                    ? "Ночь. Кого проверить?"
-                    : names[target] +
-                      (target === 2 ? " — мафия" : " — мирный игрок") +
-                      ". День. Голосуйте против подозреваемого."}
-                </p>
-                {people.slice(0, 5).map((i) => (
-                  <button
-                    key={i}
-                    onClick={() => {
-                      if (!phase) {
-                        A(i);
-                        H(1);
-                      } else
-                        finish(
-                          i === 2
-                            ? "Город победил!"
-                            : "Мафия победила. Макс избежал ареста.",
-                          i === 2 ? 150 : 50,
-                        );
-                    }}
-                  >
-                    {names[i]}
-                  </button>
-                ))}
-              </>
             ) : (
               <>
+                {" "}
                 <p>Угадайте число от 1 до 5 · бесплатно</p>
                 {[1, 2, 3, 4, 5].map((x) => (
                   <button
@@ -502,6 +493,7 @@ function App() {
           <section>
             {profile(9)}
             <ArrowStats />
+            <MafiaStats />
             <center>
               <button className="primary" onClick={() => M("Редактор профиля")}>
                 Изменить профиль
@@ -721,6 +713,7 @@ function App() {
               localStorage.removeItem("orbita");
               localStorage.removeItem("kiss");
               localStorage.removeItem("arrows");
+              localStorage.removeItem("midnight");
               location.reload();
             }}
           >

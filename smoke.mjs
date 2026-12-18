@@ -50,8 +50,11 @@ try {
     assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
     await click("Игры");
     await click("Мафия");
-    await click("Макс");
-    await click("Макс");
+    await click("Быстрая игра");
+    await p.locator(".mf-table").waitFor();
+    await p.screenshot({ path: ".test-mf" + width + ".png" });
+    assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+    await p.getByLabel("Назад", { exact: true }).click();
     await click("Игры");
     await click("Фортуна");
     await click("3");
