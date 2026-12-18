@@ -125,17 +125,40 @@ async function run() {
     if (response.status === 503) return fail("maintenance");
     if (response.status === 429)
       return fail("Слишком много попыток входа. Повторите через минуту.");
-    const result = await response.json();
-    if (!result.first && !result.token)
+    let result = await response.json();
+    if (result.first) {
+      try {
+        const profile = await Promise.race([
+          app.vkProfile(),
+          sleep(10000).then(() => {
+            throw Error();
+          }),
+        ]);
+        result = await (
+          await fetch("/api/session", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mode: "vk", launch: params, profile }),
+            signal: AbortSignal.timeout(10000),
+          })
+        ).json();
+      } catch {
+        return fail(
+          "Не удалось получить данные VK. Откройте приложение заново.",
+        );
+      }
+    }
+    if (!result.token)
       return fail(result.error || "Откройте приложение заново из ВКонтакте.");
     token = result.token || "";
     if (token) localStorage.netToken = token;
     else localStorage.removeItem("netToken");
   }
-  if (!failed) app.mount({ token, progress, ready, fail });
+  if (!failed) app.mount({ appId: cfg.appId, token, progress, ready, fail });
 }
 run().catch(() => fail());
 export type Startup = {
+  appId: string;
   token: string;
   progress: typeof progress;
   ready: typeof ready;

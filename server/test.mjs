@@ -96,21 +96,29 @@ const stop = async () => {
 };
 try {
   await start();
-  const reg = (i) => ({
-    mode: "register",
-    login: "test" + i,
-    password: secret,
-    name: "Игрок " + i,
-    gender: i % 2 ? "m" : "f",
-    invite,
-    adult: true,
-  });
-  assert(!(await auth({ ...reg(0), invite: "no" })).token);
+  const reg = (i) => {
+    const id = i + 1000;
+    const q =
+      "vk_app_id=789&vk_ts=" +
+      Math.floor(Date.now() / 1000) +
+      "&vk_user_id=" +
+      id;
+    return {
+      mode: "vk",
+      launch:
+        q +
+        "&sign=" +
+        createHmac("sha256", secret).update(q).digest("base64url"),
+      profile: { id, first_name: "Игрок " + i, sex: i % 2 ? 2 : 1 },
+    };
+  };
+  assert(!(await auth({ mode: "register", invite })).token);
+  assert(!(await auth({ ...reg(1), profile: reg(2).profile })).token);
   const query =
     "vk_app_id=789&vk_ts=" + Math.floor(Date.now() / 1000) + "&vk_user_id=123";
   const vk = {
     mode: "vk",
-    name: "VK",
+    profile: { id: 123, first_name: "VK", sex: 2, bdate: "1.2.2000" },
     gender: "m",
     adult: true,
     launch:
@@ -122,7 +130,12 @@ try {
     await auth({ mode: "vk", lookup: true, launch: vk.launch }),
     { first: true },
   );
-  assert((await auth(vk)).token);
+  const first = await connect((await auth(vk)).token);
+  assert.equal(first.s.me.birthday, "1.2.2000");
+  assert.equal(first.s.me.tutorial, 1);
+  await act(first, "learned");
+  await wait(() => !first.s.me.tutorial);
+  first.disconnect();
   assert((await auth({ mode: "vk", lookup: true, launch: vk.launch })).token);
   assert(!(await auth({ ...vk, launch: vk.launch + "bad" })).token);
   const tokens = [];
@@ -280,7 +293,7 @@ try {
   assert.equal(restored.s.me.balance, 975);
   assert.equal(restored.s.room.kind, "mafia");
   assert.equal(restored.s.messages.length, 2);
-  const fresh = await connect((await auth({ ...reg(1), mode: "login" })).token);
+  const fresh = await connect((await auth(reg(1))).token);
   assert.equal(fresh.s.me.id, uid);
   assert.equal(fresh.s.users[uid].name, "Новый ник");
   assert.equal((await connect((await auth(vk)).token)).s.me.id, 1);
@@ -336,13 +349,22 @@ try {
       newVk +
       "&sign=" +
       createHmac("sha256", secret).update(newVk).digest("base64url");
+    await splash.route("**/api/session", async (route) => {
+      const body = route.request().postDataJSON();
+      if (body.lookup && body.launch.includes("user_id=456")) {
+        const response = await route.fetch({
+          postData: {
+            ...body,
+            lookup: false,
+            profile: { id: 456, first_name: "Тест запуска", sex: 1 },
+          },
+        });
+        await route.fulfill({ response });
+      } else await route.continue();
+    });
     await splash.goto(firstLaunch);
-    await splash.locator("#launch").waitFor({ state: "detached" });
-    await splash.getByText("Создание профиля · 18+").waitFor();
-    await splash.locator("[name=name]").fill("Тест запуска");
-    await splash.locator("input[type=checkbox]").check();
-    await splash.getByText("Создать профиль", { exact: true }).click();
     await splash.locator(".oc-home").waitFor();
+    await splash.getByText("Пропустить").click();
     await splash.goto(firstLaunch);
     await splash.locator("#launch").waitFor({ state: "detached" });
     await splash.locator(".oc-account").getByText("Тест запуска").waitFor();
@@ -358,12 +380,9 @@ try {
         p.on("pageerror", (e) => errors.push(e.message));
         p.setDefaultTimeout(5000);
         await p.goto(url);
-        await p.getByText("Регистрация по приглашению").click();
-        for (const field of ["login", "password", "invite", "name"])
-          await p.locator("[name=" + field + "]").fill(reg(i)[field]);
-        await p.locator("select").selectOption(reg(i).gender);
-        await p.locator("input[type=checkbox]").check();
-        await p.getByText("Создать аккаунт").click();
+        await p.getByText("Войти через VK").waitFor();
+        await auth(reg(i));
+        await p.goto(url + "/?" + reg(i).launch);
         await p.locator(".oc-home").waitFor();
         await p.screenshot({ path: ".test-live" + i + ".png" });
         await p.getByText("Игры", { exact: true }).click();

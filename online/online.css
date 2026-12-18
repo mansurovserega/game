@@ -259,3 +259,7 @@ header.oc-head,
     animation: none !important;
   }
 }
+
+.gate button svg {vertical-align:middle;margin-right:8px}
+.oc-home .welcome {background:linear-gradient(120deg,#422065,#201735);border:1px solid #935dd2;padding:16px;border-radius:18px;margin-bottom:12px}
+.welcome small{color:#e5caff}.welcome p{line-height:1.5}.welcome button{margin-right:8px}

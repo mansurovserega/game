@@ -91,7 +91,14 @@ export type State = {
   rooms: Meta[];
   top: { id: number; total: number }[];
   users: Record<number, User>;
-  me: { id: number; balance: number; day: number; streak: number };
+  me: {
+    birthday?: string;
+    tutorial?: number;
+    id: number;
+    balance: number;
+    day: number;
+    streak: number;
+  };
   present: number[];
   alerts: { id: number; seen: number; body: string; stamp: number }[];
   ledger: { label: string; stamp: number; amount: number }[];
@@ -106,11 +113,15 @@ export type Cmd = (
   type: string,
   payload?: Record<string, unknown>,
 ) => Promise<boolean>;
-const params = location.search;
-const vk = new URLSearchParams(params).has("vk_app_id");
 export async function initVK() {
   if (window.parent !== window || bridge.isEmbedded() || bridge.isWebView())
     await bridge.send("VKWebAppInit");
+}
+export async function vkProfile() {
+  const { id, first_name, sex, bdate } = await bridge.send(
+    "VKWebAppGetUserInfo",
+  );
+  return { id, first_name, sex, bdate };
 }
 const cached = new Map<string, string>();
 function face(u: User, n = 42) {
@@ -147,121 +158,28 @@ const stamp = (t: number) =>
 const day = (t: number) => Math.floor((t + 10800000) / 86400000);
 const badge = (n: number) =>
   n > 0 ? <b className="oc-badge">{n > 99 ? "99+" : n}</b> : null;
-function Login({ enter }: { enter: (t: string) => void }) {
-  const [mode, M] = useState(vk ? "vk" : "login"),
-    [error, E] = useState(""),
-    [busy, B] = useState(false);
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    B(true);
-    E("");
-    const body = {
-      ...Object.fromEntries(new FormData(e.currentTarget)),
-      mode,
-      adult: true,
-      launch: vk ? params : "",
-    };
-    try {
-      const resp = await fetch("/api/session", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const result = await resp.json();
-      if (!result.token) E(result.error);
-      else enter(result.token);
-    } catch {
-      E("Сервер не ответил. Проверьте подключение.");
-    } finally {
-      B(false);
-    }
-  }
+function Login({ appId }: { appId: string }) {
   return (
     <div className="gate">
       <section>
-        <img src={planet} width="94" />
+        <img src={planet} width="86" />
         <h1>ОРБИТА</h1>
-        <p>{vk ? "Создание профиля · 18+" : "Закрытое тестирование · 18+"}</p>
-        <form onSubmit={submit}>
-          {!vk && (
-            <>
-              <label>
-                Логин
-                <input
-                  required
-                  name="login"
-                  minLength={3}
-                  maxLength={32}
-                  autoComplete="username"
-                  placeholder="Латиница, цифры, от 3 символов"
-                />
-              </label>
-              <label>
-                Пароль
-                <input
-                  required
-                  name="password"
-                  type="password"
-                  minLength={10}
-                  maxLength={128}
-                  autoComplete={
-                    mode === "login" ? "current-password" : "new-password"
-                  }
-                  placeholder="Не менее 10 символов"
-                />
-              </label>
-            </>
-          )}
-          {mode !== "login" && (
-            <>
-              {!vk && (
-                <label>
-                  Код приглашения
-                  <input type="password" name="invite" required />
-                </label>
-              )}
-              <label>
-                Никнейм
-                <input
-                  name="name"
-                  required
-                  maxLength={24}
-                  placeholder="Имя в игре"
-                />
-              </label>
-              <label>
-                Сторона в играх{" "}
-                <select name="gender">
-                  <option value="f">Девушки</option>
-                  <option value="m">Парни</option>
-                </select>
-              </label>
-              <p>
-                <input type="checkbox" required /> Мне исполнилось 18 лет
-              </p>
-            </>
-          )}
-          {error && <p role="alert">{error}</p>}
-          <button disabled={busy} className="primary">
-            {vk
-              ? "Создать профиль"
-              : mode === "login"
-                ? "Войти"
-                : "Создать аккаунт"}
-          </button>
-        </form>
-        {!vk && (
-          <button
-            onClick={() => {
-              E("");
-              M(mode === "login" ? "register" : "login");
-            }}
+        <p>Игры и общение с друзьями</p>
+        <button
+          style={{ background: "#0077ff", color: "white", padding: 16 }}
+          onClick={() => location.assign("https://vk.com/app" + appId)}
+        >
+          <svg
+            width="25"
+            height="25"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            aria-hidden
           >
-            {mode === "login"
-              ? "Регистрация по приглашению"
-              : "Уже есть аккаунт"}
-          </button>
-        )}
+            <path d="M1 5h4c.3 5 2.5 8 4.5 8.5V5h3.8v5c2.6-.3 5-3 5.8-5H23c-.7 3-3 6-5.4 7.2 2.4 1 5 4 6 7h-4.3c-1-2.5-3.4-5-6-5.3v5.3C5.6 19.2 1.4 14 1 5Z" />
+          </svg>{" "}
+          Войти через VK
+        </button>
       </section>
     </div>
   );
@@ -703,6 +621,21 @@ function World({
       <ChevronRight />
     </button>
   );
+  const [step, nextStep] = useState(0);
+  const guide = [
+    [
+      "Добро пожаловать, " + u.name + "!",
+      "Откройте «Игры» внизу экрана. В «Бутылочке» и «Мафии» выберите комнату или нажмите «Быстрая игра». В «Стрелах» подбор автоматический.",
+    ],
+    [
+      "Как общаться",
+      "Общий чат находится в разделе «Игры». Для личного сообщения выберите участника в разделе «Друзья». Диалоги открываются по значку сообщения наверху.",
+    ],
+    [
+      "Бесплатные монеты",
+      "На главной нажмите «Ежедневный бонус». В «Миссиях» можно посмотреть сегодняшнее задание и награду.",
+    ],
+  ];
   const nav = ["Главная", "Игры", "Друзья", "Профиль"];
   const edit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -744,6 +677,24 @@ function World({
         )}
         {page === 0 ? (
           <div className="oc-home">
+            {!!me.tutorial && (
+              <section className="welcome">
+                <small>Знакомство с Орбитой · {step + 1}/3</small>
+                <h3>{guide[step][0]}</h3>
+                <p>{guide[step][1]}</p>
+                <button
+                  className="primary"
+                  onClick={() =>
+                    step === 2 ? cmd("learned") : nextStep(step + 1)
+                  }
+                >
+                  {step === 2 ? "Понятно" : "Далее"}
+                </button>
+                {step < 2 && (
+                  <button onClick={() => cmd("learned")}>Пропустить</button>
+                )}
+              </section>
+            )}
             <div className="oc-account">
               <button onClick={() => go(3)}>
                 {face(u, 46)}
@@ -930,6 +881,7 @@ function World({
               {u.name} · ID {id}
             </h2>
             {face(u, 80)}
+            {me.birthday && <p>Дата рождения · {me.birthday}</p>}
             <p>Ваш ID — постоянный номер регистрации в Орбите.</p>
             <form onSubmit={edit}>
               <label>
@@ -1193,13 +1145,7 @@ function App({ startup }: { startup: Startup }) {
   return (
     <>
       {!token ? (
-        <Login
-          enter={(t) => {
-            localStorage.netToken = t;
-            if (vk) history.replaceState(null, "", location.pathname);
-            T(t);
-          }}
-        />
+        <Login appId={startup.appId} />
       ) : data ? (
         <World
           data={data}

@@ -6,10 +6,8 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:-}
       DATABASE_CA_CERT: ${DATABASE_CA_CERT:-}
-      INVITE_CODE: ${INVITE_CODE:-}
       VK_APP_ID: ${VK_APP_ID:-}
       VK_SECRET: ${VK_SECRET:-}
-      VK_USERS: ${VK_USERS:-}
       ORIGIN: https://${DOMAIN:?Set DOMAIN in .env}
       MAINTENANCE: ${MAINTENANCE:-0}
       TRUST_PROXY: "1"

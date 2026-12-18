@@ -9,9 +9,7 @@ import {
   createHash,
   createHmac,
   timingSafeEqual,
-  scrypt,
 } from "node:crypto";
-import { promisify } from "node:util";
 
 import {
   create,
@@ -27,16 +25,11 @@ const {
   PORT = "3000",
   HOST = process.env.RENDER ? "0.0.0.0" : "127.0.0.1",
 
-  INVITE_CODE = "",
   VK_APP_ID = "",
   VK_SECRET = "",
   ORIGIN = "",
-  VK_USERS = "",
 } = process.env;
-if (INVITE_CODE && INVITE_CODE.length < 16)
-  throw Error("INVITE_CODE: минимум 16 символов");
-if (!INVITE_CODE && !(VK_APP_ID && VK_SECRET && VK_USERS))
-  throw Error("Задайте INVITE_CODE или параметры VK в .env");
+if (!VK_APP_ID || !VK_SECRET) throw Error("Configure VK_APP_ID and VK_SECRET");
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 const eq = (a, b) =>
   timingSafeEqual(Buffer.from(hash(a)), Buffer.from(hash(b)));
@@ -52,8 +45,6 @@ const clean = (s, max, min = 1) => {
   );
   return s.trim();
 };
-const pwd = async (s, salt) =>
-  (await promisify(scrypt)(s, salt, 64)).toString("hex");
 async function credit(uid, amount, label, operation) {
   await run(
     "INSERT INTO orbita.ledger(uid,amount,label,stamp,operation) VALUES(?,?,?,?,?)",
@@ -117,7 +108,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "supabase-1" });
+    res.json({ ok: true, database, release: "vk-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -132,8 +123,8 @@ app.use("/api", (_, res, next) => {
 });
 app.get("/api/config", (_, res) =>
   res.json({
-    browser: !!INVITE_CODE,
-    vk: !!(VK_APP_ID && VK_SECRET && VK_USERS),
+    appId: VK_APP_ID,
+    vk: true,
   }),
 );
 app.post(
@@ -142,88 +133,65 @@ app.post(
   async (req, res) => {
     try {
       check(req.is("application/json"));
-      const { mode, login, password, invite, name, gender, adult, launch } =
-        req.body;
-      let key,
-        a,
-        h = null,
-        salt = null;
-      if (mode === "vk") {
-        check(VK_APP_ID && VK_SECRET && VK_USERS);
-        const params = new URLSearchParams(clean(launch, 8192));
-        const vk = new URLSearchParams();
-        for (const [k, v] of params)
-          if (k.startsWith("vk_")) {
-            check(!vk.has(k));
-            vk.append(k, v);
-          }
-        vk.sort();
-        const signature = createHmac("sha256", VK_SECRET)
-          .update(vk.toString())
-          .digest("base64url");
-        const user = vk.get("vk_user_id");
-        check(
-          eq(signature, params.get("sign") || "") &&
-            vk.get("vk_app_id") === VK_APP_ID &&
-            /^[1-9]\d*$/.test(user) &&
-            Math.abs(Date.now() / 1000 - Number(vk.get("vk_ts"))) < 3600 &&
-            VK_USERS.split(",")
-              .map((x) => x.trim())
-              .includes(user),
-          "VK: проверьте параметры запуска и доступ",
-        );
-        key = "vk:" + user;
-        a = await one("SELECT * FROM orbita.account WHERE login=?", key);
-        if (!a && req.body.lookup === true) return res.json({ first: true });
-      } else {
-        check(INVITE_CODE && ["register", "login"].includes(mode));
-        key = "web:" + clean(login, 32, 3).toLowerCase();
-        check(
-          /^web:[a-z0-9_.-]+$/.test(key),
-          "Логин: латиница, цифры, точка, дефис или подчёркивание",
-        );
-        check(
-          typeof password === "string" &&
-            password.length >= 10 &&
-            password.length <= 128,
-          "Пароль от 10 до 128 символов",
-        );
-        a = await one("SELECT * FROM orbita.account WHERE login=?", key);
-        if (mode === "login") {
-          const candidate = await pwd(password, a?.salt || secret());
-          check(a && eq(a.hash, candidate), "Неверный логин или пароль");
-        } else {
-          check(
-            typeof invite === "string" && eq(invite, INVITE_CODE) && !a,
-            "Неверное приглашение или логин занят",
-          );
-          salt = secret();
-          h = await pwd(password, salt);
+      const { mode, launch, profile } = req.body;
+      check(mode === "vk");
+      const params = new URLSearchParams(clean(launch, 8192));
+      const vk = new URLSearchParams();
+      for (const [k, v] of params)
+        if (k.startsWith("vk_")) {
+          check(!vk.has(k));
+          vk.append(k, v);
         }
-      }
+      vk.sort();
+      const signature = createHmac("sha256", VK_SECRET)
+        .update(vk.toString())
+        .digest("base64url");
+      const user = vk.get("vk_user_id");
+      check(
+        eq(signature, params.get("sign") || "") &&
+          vk.get("vk_app_id") === VK_APP_ID &&
+          /^[1-9]\d*$/.test(user) &&
+          Math.abs(Date.now() / 1000 - Number(vk.get("vk_ts"))) < 3600,
+        "VK: проверьте параметры запуска и доступ",
+      );
+      const key = "vk:" + user;
+      let a = await one("SELECT id FROM orbita.account WHERE login=?", key);
+      if (!a && req.body.lookup === true) return res.json({ first: true });
       if (!a) {
         check(
-          adult === true && ["m", "f"].includes(gender),
-          "Подтвердите возраст 18+ и выберите сторону",
+          profile && String(profile.id) === user,
+          "VK: не удалось получить профиль. Откройте приложение заново.",
         );
-        const id = await serial(() =>
+        const name = clean(profile.first_name, 100).slice(0, 24);
+        const gender = profile.sex === 1 ? "f" : profile.sex === 2 ? "m" : "";
+        const birth =
+          typeof profile.bdate === "string" &&
+          /^\d{1,2}\.\d{1,2}(?:\.\d{4})?$/.test(profile.bdate)
+            ? profile.bdate
+            : null;
+        a = await serial(() =>
           tx(async () => {
-            const uid = (
-              await one(
-                "INSERT INTO orbita.account(login,hash,salt,name,gender,created) VALUES(?,?,?,?,?,?) RETURNING id",
-                key,
-                h,
-                salt,
-                clean(name, 24),
-                gender,
-                Date.now(),
-              )
-            ).id;
-            await credit(uid, 1000, "Регистрация", "initial");
-            return uid;
+            const existing = await one(
+              "SELECT id FROM orbita.account WHERE login=?",
+              key,
+            );
+            if (existing) return existing;
+            const account = await one(
+              "INSERT INTO orbita.account(login,name,gender,created) VALUES(?,?,?,?) RETURNING id",
+              key,
+              name,
+              gender,
+              Date.now(),
+            );
+            await run(
+              "INSERT INTO orbita.onboarding(uid,birthday) VALUES(?,?)",
+              account.id,
+              birth,
+            );
+            await credit(account.id, 1000, "Регистрация", "initial");
+            return account;
           }),
         );
-        a = { id };
       }
       const token = secret();
       await run("DELETE FROM orbita.sessions WHERE expires<=?", Date.now());
@@ -270,7 +238,7 @@ const lobby = await directory({
 });
 const roomOf = lobby.current;
 const personalQueries = {
-  me: "SELECT id,balance,day,streak FROM orbita.account WHERE id=?",
+  me: "SELECT id,balance,day,streak,birthday,tutorial FROM orbita.account LEFT JOIN orbita.onboarding ON uid=id WHERE id=?",
   friends: "SELECT * FROM orbita.friends WHERE sender=? OR recipient=?",
   messages:
     "SELECT * FROM (SELECT * FROM orbita.messages WHERE recipient IS NULL ORDER BY id DESC LIMIT 50) general UNION ALL SELECT * FROM (SELECT * FROM orbita.messages WHERE (sender=? AND recipient IS NOT NULL) OR recipient=? ORDER BY id DESC LIMIT 200) personal ORDER BY id",
@@ -360,7 +328,7 @@ io.use(async (c, next) => {
     const session =
       typeof token === "string" &&
       (await one(
-        "SELECT * FROM orbita.sessions WHERE token=? AND expires>?",
+        "SELECT token,uid,expires FROM orbita.sessions JOIN orbita.account ON uid=id WHERE token=? AND expires>? AND login LIKE 'vk:%'",
         hash(token),
         Date.now(),
       ));
@@ -392,6 +360,9 @@ async function command(c, b) {
     ? await one("SELECT name,day,streak FROM orbita.account WHERE id=?", id)
     : null;
   switch (b.type) {
+    case "learned":
+      await run("UPDATE orbita.onboarding SET tutorial=0 WHERE uid=?", id);
+      break;
     case "logout":
       await run("DELETE FROM orbita.sessions WHERE token=?", c.data.token);
       for (const x of clients())
@@ -506,6 +477,15 @@ async function command(c, b) {
     case "invite":
     case "ban":
     case "sit":
+      if (
+        ["join", "rent", "sit"].includes(b.type) &&
+        (r?.kind || b.kind) !== "mafia"
+      )
+        check(
+          (await one("SELECT gender FROM orbita.account WHERE id=?", id))
+            .gender,
+          "Для этой игры нужен пол в профиле VK",
+        );
       await lobby.handle(id, b, now);
       break;
     case "leave":
