@@ -113,6 +113,17 @@ async function run() {
   const cfg = await config.json();
   progress(20);
   let token = localStorage.netToken || "";
+  if (!vk && new URLSearchParams(params).has("vk_complete")) {
+    const res = await fetch("/auth/vk/finish", {
+      method: "POST",
+      headers: { "X-Orbita-Login": "1" },
+    });
+    if (res.ok) {
+      token = (await res.json()).token;
+      localStorage.netToken = token;
+      history.replaceState(null, "", "/");
+    } else history.replaceState(null, "", "/?vk_error=1");
+  }
   if (vk) {
     if (!cfg.vk) return fail("Вход через VK ещё не настроен.");
     await app.initVK();

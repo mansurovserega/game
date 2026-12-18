@@ -1,3 +1,4 @@
+import { installVkAuth } from "./vk-auth.mjs";
 import { directory } from "./lobbies.mjs";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
@@ -108,7 +109,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "vk-1" });
+    res.json({ ok: true, database, release: "vk-callback-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -121,6 +122,57 @@ app.use("/api", (_, res, next) => {
       .json({ maintenance: true, error: "Технические работы" });
   next();
 });
+async function vkSession(user, profile, lookup = false) {
+  const key = "vk:" + user;
+  let a = await one("SELECT id FROM orbita.account WHERE login=?", key);
+  if (!a && lookup) return null;
+  if (!a) {
+    check(
+      profile && String(profile.id) === user,
+      "VK: не удалось получить профиль. Откройте приложение заново.",
+    );
+    const name = clean(profile.first_name, 100).slice(0, 24);
+    const gender = profile.sex === 1 ? "f" : profile.sex === 2 ? "m" : "";
+    const birth =
+      typeof profile.bdate === "string" &&
+      /^\d{1,2}\.\d{1,2}(?:\.\d{4})?$/.test(profile.bdate)
+        ? profile.bdate
+        : null;
+    a = await serial(() =>
+      tx(async () => {
+        const existing = await one(
+          "SELECT id FROM orbita.account WHERE login=?",
+          key,
+        );
+        if (existing) return existing;
+        const account = await one(
+          "INSERT INTO orbita.account(login,name,gender,created) VALUES(?,?,?,?) RETURNING id",
+          key,
+          name,
+          gender,
+          Date.now(),
+        );
+        await run(
+          "INSERT INTO orbita.onboarding(uid,birthday) VALUES(?,?)",
+          account.id,
+          birth,
+        );
+        await credit(account.id, 1000, "Регистрация", "initial");
+        return account;
+      }),
+    );
+  }
+  const token = secret();
+  await run("DELETE FROM orbita.sessions WHERE expires<=?", Date.now());
+  await run(
+    "INSERT INTO orbita.sessions VALUES(?,?,?)",
+    hash(token),
+    a.id,
+    Date.now() + 7 * 86400000,
+  );
+  return token;
+}
+installVkAuth(app, vkSession);
 app.get("/api/config", (_, res) =>
   res.json({
     appId: VK_APP_ID,
@@ -154,53 +206,8 @@ app.post(
           Math.abs(Date.now() / 1000 - Number(vk.get("vk_ts"))) < 3600,
         "VK: проверьте параметры запуска и доступ",
       );
-      const key = "vk:" + user;
-      let a = await one("SELECT id FROM orbita.account WHERE login=?", key);
-      if (!a && req.body.lookup === true) return res.json({ first: true });
-      if (!a) {
-        check(
-          profile && String(profile.id) === user,
-          "VK: не удалось получить профиль. Откройте приложение заново.",
-        );
-        const name = clean(profile.first_name, 100).slice(0, 24);
-        const gender = profile.sex === 1 ? "f" : profile.sex === 2 ? "m" : "";
-        const birth =
-          typeof profile.bdate === "string" &&
-          /^\d{1,2}\.\d{1,2}(?:\.\d{4})?$/.test(profile.bdate)
-            ? profile.bdate
-            : null;
-        a = await serial(() =>
-          tx(async () => {
-            const existing = await one(
-              "SELECT id FROM orbita.account WHERE login=?",
-              key,
-            );
-            if (existing) return existing;
-            const account = await one(
-              "INSERT INTO orbita.account(login,name,gender,created) VALUES(?,?,?,?) RETURNING id",
-              key,
-              name,
-              gender,
-              Date.now(),
-            );
-            await run(
-              "INSERT INTO orbita.onboarding(uid,birthday) VALUES(?,?)",
-              account.id,
-              birth,
-            );
-            await credit(account.id, 1000, "Регистрация", "initial");
-            return account;
-          }),
-        );
-      }
-      const token = secret();
-      await run("DELETE FROM orbita.sessions WHERE expires<=?", Date.now());
-      await run(
-        "INSERT INTO orbita.sessions VALUES(?,?,?)",
-        hash(token),
-        a.id,
-        Date.now() + 7 * 86400000,
-      );
+      const token = await vkSession(user, profile, req.body.lookup === true);
+      if (!token) return res.json({ first: true });
       res.set("Cache-Control", "no-store").json({ token });
     } catch (e) {
       res.status(400).json({

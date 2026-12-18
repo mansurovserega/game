@@ -6,6 +6,7 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:-}
       DATABASE_CA_CERT: ${DATABASE_CA_CERT:-}
+      VK_ID_CLIENT_ID: ${VK_ID_CLIENT_ID:-}
       VK_APP_ID: ${VK_APP_ID:-}
       VK_SECRET: ${VK_SECRET:-}
       ORIGIN: https://${DOMAIN:?Set DOMAIN in .env}

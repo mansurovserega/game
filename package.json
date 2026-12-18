@@ -9,7 +9,7 @@
     "test": "npm run check-online",
     "start": "node --env-file-if-exists=.env server/index.mjs",
     "online": "npm run build && npm start",
-    "check-online": "npm run build && node server/rounds.test.mjs && node server/test.mjs",
+    "check-online": "npm run build && node server/rounds.test.mjs && node server/vk-auth.test.mjs && node server/test.mjs",
     "test-offline": "node standalone.mjs && node mobile.test.mjs && node smoke.mjs && node party.test.mjs && node arrows.test.mjs && node mafia.test.mjs"
   },
   "repository": {

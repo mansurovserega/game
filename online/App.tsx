@@ -167,7 +167,7 @@ function Login({ appId }: { appId: string }) {
         <p>Игры и общение с друзьями</p>
         <button
           style={{ background: "#0077ff", color: "white", padding: 16 }}
-          onClick={() => location.assign("https://vk.com/app" + appId)}
+          onClick={() => location.assign("/auth/vk")}
         >
           <svg
             width="25"
@@ -180,6 +180,15 @@ function Login({ appId }: { appId: string }) {
           </svg>{" "}
           Войти через VK
         </button>
+        <button onClick={() => location.assign("https://vk.com/app" + appId)}>
+          Открыть внутри ВКонтакте
+        </button>
+        {new URLSearchParams(location.search).has("vk_error") && (
+          <p role="alert">
+            Вход не завершён. Повторите попытку или откройте игру внутри
+            ВКонтакте.
+          </p>
+        )}
       </section>
     </div>
   );
