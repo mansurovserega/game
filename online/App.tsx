@@ -869,16 +869,12 @@ function World({
             <div className="oc-pair">
               <button className="oc-card" onClick={() => go(11)}>
                 <img src={box} />
-                <span>
-                  Миссии<small>На сегодня</small>
-                </span>
+                <span>Миссии</span>
                 <ChevronRight />
               </button>
               <button className="oc-card" onClick={() => go(12)}>
                 <img src={cup} />
-                <span>
-                  Топ<small>Друзья</small>
-                </span>
+                <span>Топ</span>
                 <ChevronRight />
               </button>
             </div>
