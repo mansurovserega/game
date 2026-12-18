@@ -708,18 +708,24 @@ function World({
   const guide = [
     [
       "Добро пожаловать, " + u.name + "!",
-      "Откройте «Игры» внизу экрана. В «Бутылочке» и «Мафии» выберите комнату или нажмите «Быстрая игра». В «Стрелах» подбор автоматический.",
+      "Нажмите «Играть» внизу экрана. В «Бутылочке» и «Мафии» выберите комнату или нажмите «Быстрая игра». В «Стрелах» подбор автоматический.",
     ],
     [
       "Как общаться",
-      "Общий чат находится в разделе «Игры». Для личного сообщения выберите участника в разделе «Друзья». Диалоги открываются по значку сообщения наверху.",
+      "Нажмите «Чат» внизу экрана. Для личного сообщения выберите участника в разделе «Друзья». Диалоги открываются по значку сообщения наверху.",
     ],
     [
       "Бесплатные монеты",
       "На главной нажмите «Ежедневный бонус». В «Миссиях» можно посмотреть сегодняшнее задание и награду.",
     ],
   ];
-  const nav = ["Главная", "Игры", "Друзья", "Профиль"];
+  const nav = [
+    [0, "Главная", House],
+    [13, "Чат", MessageSquareText],
+    [1, "Играть", Gamepad2],
+    [2, "Друзья", Users],
+    [3, "Профиль", UserRound],
+  ] as const;
   const edit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     cmd("profile", Object.fromEntries(new FormData(e.currentTarget)));
@@ -759,14 +765,15 @@ function World({
         </div>
       )}
       <nav className="oc-nav">
-        {[House, Gamepad2, Users, UserRound].map((Icon, n) => (
+        {nav.map(([n, label, Icon]) => (
           <button
             key={n}
+            className={n === 1 ? "play-tab" : undefined}
             aria-current={page === n ? "page" : undefined}
             onClick={() => go(n)}
           >
             <Icon />
-            {nav[n]}
+            {label}
           </button>
         ))}
       </nav>
@@ -835,7 +842,7 @@ function World({
               </div>
             )}
             <div className="oc-card oc-news">
-              <button className="oc-copy" onClick={() => go(1)}>
+              <button className="oc-copy" onClick={() => go(13)}>
                 <span className="oc-label">Закрытый тест</span>
                 <strong>Играем вместе</strong>
                 <small>
@@ -932,14 +939,17 @@ function World({
                   </button>
                 ))}
               </div>
-              <h3>Общий чат</h3>
-              <Chat
-                users={users}
-                items={messages.filter((m) => !m.recipient)}
-                send={(body) => cmd("message", { body })}
-              />
             </>
           )
+        ) : page === 13 ? (
+          <div className="public-chat">
+            <h3>Общий чат</h3>
+            <Chat
+              users={users}
+              items={messages.filter((m) => !m.recipient)}
+              send={(body) => cmd("message", { body })}
+            />
+          </div>
         ) : page === 2 ? (
           <section>
             <h2>Друзья и участники</h2>

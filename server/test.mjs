@@ -357,7 +357,7 @@ try {
     });
     assert.deepEqual(positions[0].slice(0, 3), positions[1].slice(0, 3));
     assert(positions[0][3] > positions[1][3]);
-    await splash.getByText("Игры", { exact: true }).click();
+    await splash.getByText("Играть", { exact: true }).click();
     assert.equal(await splash.locator("#launch").count(), 0);
     await splash.reload();
     await splash.locator("main .oc-home").waitFor();
@@ -409,7 +409,7 @@ try {
         await p.goto(url + "/?" + reg(i).launch);
         await p.locator("main .oc-home").waitFor();
         await p.screenshot({ path: ".test-live" + i + ".png" });
-        await p.getByText("Игры", { exact: true }).click();
+        await p.getByText("Чат", { exact: true }).click();
         return p;
       }),
     );
@@ -417,6 +417,7 @@ try {
     await pages[0].locator(".talk input").press("Enter");
     await pages[1].getByText("Онлайн работает").waitFor();
     for (const p of pages) {
+      await p.getByText("Играть", { exact: true }).click();
       await p.getByText("Бутылочка", { exact: true }).click();
       await p.getByText("Быстрая игра").click();
     }

@@ -260,9 +260,26 @@ header.oc-head,
   }
 }
 
-.gate button svg {vertical-align:middle;margin-right:8px}
-.oc-home .welcome {background:linear-gradient(120deg,#422065,#201735);border:1px solid #935dd2;padding:16px;border-radius:18px;margin-bottom:12px}
-.welcome small{color:#e5caff}.welcome p{line-height:1.5}.welcome button{margin-right:8px}
+.gate button svg {
+  vertical-align: middle;
+  margin-right: 8px;
+}
+.oc-home .welcome {
+  background: linear-gradient(120deg, #422065, #201735);
+  border: 1px solid #935dd2;
+  padding: 16px;
+  border-radius: 18px;
+  margin-bottom: 12px;
+}
+.welcome small {
+  color: #e5caff;
+}
+.welcome p {
+  line-height: 1.5;
+}
+.welcome button {
+  margin-right: 8px;
+}
 
 /* Only the home feed scrolls. The two top rows keep their natural height. */
 #root:has(> .home-profile) {
@@ -286,4 +303,52 @@ header.oc-head,
   overflow-y: auto;
   overscroll-behavior-y: contain;
   min-height: 0;
+}
+
+body:has(.oc-head) {
+  --nav-bottom: max(3px, calc(env(safe-area-inset-bottom, 0px) - 16px));
+}
+body:has(.oc-head) main {
+  padding-bottom: calc(62px + var(--nav-bottom));
+}
+nav.oc-nav {
+  padding: 4px 6px var(--nav-bottom);
+  gap: 2px;
+}
+nav.oc-nav button {
+  min-height: 46px;
+  padding: 3px 0;
+  font-size: clamp(10px, 2.8vw, 11px);
+  line-height: 14px;
+  gap: 2px;
+  border-radius: 13px;
+}
+nav.oc-nav button svg {
+  width: 20px;
+  height: 20px;
+}
+nav.oc-nav button[aria-current] {
+  color: #e0baff;
+  background: #42216199;
+  box-shadow: inset 0 0 0 1px #aa70ff40;
+}
+nav.oc-nav button.play-tab {
+  background: linear-gradient(155deg, #a361ff, #6821c2);
+  box-shadow:
+    inset 0 1px 1px #e3bbff,
+    0 0 14px #8e39ef55;
+  color: white;
+}
+nav.oc-nav button.play-tab[aria-current] {
+  box-shadow:
+    inset 0 0 0 2px #efceff,
+    0 0 14px #8e39ef88;
+}
+nav.oc-nav .play-tab svg {
+  width: 24px;
+  height: 23px;
+}
+.public-chat .talk > div {
+  max-height: calc(100dvh - 260px - var(--nav-bottom));
+  min-height: 120px;
 }
