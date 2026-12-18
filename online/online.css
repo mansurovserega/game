@@ -348,7 +348,67 @@ nav.oc-nav .play-tab svg {
   width: 24px;
   height: 23px;
 }
+
+#root:has(> main > .public-chat) {
+  position: fixed;
+  inset: var(--chat-top, 0) 0 auto;
+  height: var(--chat-height, 100dvh);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+}
+#root:has(.public-chat) > :is(header.oc-head, main, nav.oc-nav) {
+  position: static;
+  width: 100%;
+  max-width: 710px;
+  margin: 0 auto;
+}
+#root:has(.public-chat) > nav.oc-nav {
+  grid-row: 3;
+}
+#root:has(.public-chat) > main,
+.public-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  padding: 0;
+}
+.public-chat .talk {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+}
 .public-chat .talk > div {
-  max-height: calc(100dvh - 260px - var(--nav-bottom));
-  min-height: 120px;
+  max-height: none;
+  min-height: 0;
+  overscroll-behavior: contain;
+  padding: 4px 10px;
+  overflow-wrap: anywhere;
+}
+.public-chat .talk form {
+  margin: 0;
+  padding: 6px 12px;
+  background: #171328;
+  border-top: 1px solid #75509955;
+}
+.public-chat .talk form input {
+  margin: 0;
+  font-size: 16px;
+}
+.public-chat .talk form button {
+  background: linear-gradient(145deg, #a361ff, #6821c2);
+  margin: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  flex-shrink: 0;
+  justify-content: center;
 }

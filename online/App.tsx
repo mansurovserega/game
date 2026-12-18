@@ -652,6 +652,25 @@ function World({
     claimed = me.day === d,
     i = claimed ? me.streak - 1 : me.day === d - 1 ? me.streak % 7 : 0;
   const unread = messages.filter((x) => x.recipient === id && !x.seen);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (page !== 13 || !viewport) return;
+    const style = document.getElementById("root")!.style;
+    const fit = () => {
+      if (viewport.scale !== 1) return;
+      style.setProperty("--chat-height", viewport.height + "px");
+      style.setProperty("--chat-top", viewport.offsetTop + "px");
+    };
+    fit();
+    viewport.addEventListener("resize", fit);
+    viewport.addEventListener("scroll", fit);
+    return () => {
+      viewport.removeEventListener("resize", fit);
+      viewport.removeEventListener("scroll", fit);
+      style.removeProperty("--chat-height");
+      style.removeProperty("--chat-top");
+    };
+  }, [page]);
   const go = (p: number) => {
     P(p);
     window.scrollTo(0, 0);
@@ -943,7 +962,6 @@ function World({
           )
         ) : page === 13 ? (
           <div className="public-chat">
-            <h3>Общий чат</h3>
             <Chat
               users={users}
               items={messages.filter((m) => !m.recipient)}

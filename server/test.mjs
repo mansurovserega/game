@@ -413,8 +413,25 @@ try {
         return p;
       }),
     );
+    const chat = pages[0];
+    await chat.locator(".public-chat form").waitFor();
+    assert.equal(await chat.locator(".public-chat h3").count(), 0);
+    await chat.setViewportSize({ width: 375, height: 510 });
+    await chat.waitForFunction(
+      () =>
+        Math.abs(
+          document.querySelector(".public-chat form").getBoundingClientRect()
+            .bottom -
+            document.querySelector(".oc-nav").getBoundingClientRect().top,
+        ) < 2 &&
+        document.querySelector(".oc-nav").getBoundingClientRect().bottom ===
+          innerHeight,
+    );
+    await chat.setViewportSize({ width: 390, height: 844 });
     await pages[0].locator(".talk input").fill("Онлайн работает");
-    await pages[0].locator(".talk input").press("Enter");
+    await pages[0]
+      .getByRole("button", { name: "Отправить", exact: true })
+      .click();
     await pages[1].getByText("Онлайн работает").waitFor();
     for (const p of pages) {
       await p.getByText("Играть", { exact: true }).click();
