@@ -20,6 +20,7 @@ try {
   const expect = async (s) =>
     assert.match(await page.locator(".ticker").innerText(), s);
   const exit = () => page.getByLabel("Выйти из-за стола").click();
+  await click("Игры");
   await click("Бутылочка");
   await click("Быстрая игра");
   await expect(/Ваш ход.*15 с/s);

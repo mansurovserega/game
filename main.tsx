@@ -1,3 +1,4 @@
+import { MobileBars, MobilePage, rewards, rewardIndex, moscow } from "./Mobile";
 import Mafia, { MafiaStats } from "./Mafia";
 import Arrows, { ArrowStats } from "./Arrows";
 import Party from "./Party";
@@ -96,13 +97,28 @@ export const initial = {
   bio: "Люблю общение, игры и новые знакомства.",
   balance: 12450,
   day: "",
+  streak: 0,
+  epoch: Date.now(),
+  missions: [] as string[],
+  seen: [] as number[],
+  lastFriend: 0,
+  incoming: [5],
+  outgoing: [] as number[],
+  unread: { 1: 2, 2: 1 } as Record<number, number>,
+  times: { 1: Date.now() - 60000, 2: Date.now() - 120000 } as Record<
+    number,
+    number
+  >,
   log: [] as string[],
   matches: [1, 3, 5],
   friends: [0, 1, 2, 3, 4],
   blocked: [] as number[],
   items: [] as string[],
   frame: "",
-  chat: {} as Record<number, string[]>,
+  chat: {
+    1: ["Привет!", "Заглянешь в игру?"],
+    2: ["До встречи за столом!"],
+  } as Record<number, string[]>,
   simple: false,
   links: [1, 2],
   read: false,
@@ -110,10 +126,53 @@ export const initial = {
 const people = names.slice(0, 9).map((_, i) => i);
 const pick = (n: number) => Math.floor(Math.random() * n);
 function App() {
-  const [s, set] = useState<typeof initial>(
-    () => JSON.parse(localStorage.orbita || "null") || initial,
+  const [s, set] = useState<typeof initial>(() => {
+    const saved = JSON.parse(localStorage.orbita || "null");
+    if (!saved) return initial;
+    const old = saved.epoch === undefined;
+    return {
+      ...initial,
+      ...saved,
+      ...(old ? { unread: {}, times: {} } : {}),
+      ...(saved.day === new Date().toDateString()
+        ? { streak: 3, day: String(moscow(Date.now())) }
+        : {}),
+    };
+  });
+  const patch = (p: Partial<typeof initial>) =>
+    set((v) => {
+      const times = { ...v.times };
+      if (p.chat)
+        for (const key of Object.keys(p.chat).map(Number))
+          if (p.chat[key] !== v.chat[key]) times[key] = Date.now();
+      return {
+        ...v,
+        ...p,
+        times,
+        lastFriend:
+          p.friends && p.friends.some((i) => !v.friends.includes(i))
+            ? Date.now()
+            : v.lastFriend,
+      };
+    });
+  const [mobile, setMobile] = useState(
+    () => matchMedia("(max-width:880px)").matches,
   );
-  const patch = (p: Partial<typeof initial>) => set((v) => ({ ...v, ...p }));
+  const lastScroll = useRef(0);
+  useEffect(() => {
+    const media = matchMedia("(max-width:880px)");
+    const notify = () => setMobile(media.matches);
+    media.addEventListener("change", notify);
+    return () => media.removeEventListener("change", notify);
+  }, []);
+  useEffect(() => {
+    const sync = (e: StorageEvent) => {
+      if (e.key === "orbita" && e.newValue)
+        set({ ...initial, ...JSON.parse(e.newValue) });
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
   useEffect(() => {
     localStorage.orbita = JSON.stringify(s);
   }, [s]);
@@ -149,11 +208,14 @@ function App() {
       )
         return;
     }
+    if (mobile && page === 0) lastScroll.current = window.scrollY;
     P(i);
     M("");
     G(-1);
     H(0);
     window.scrollTo(0, 0);
+    if (mobile && i === 0 && [6, 11, 12, 13, 14, 15, 16].includes(page))
+      requestAnimationFrame(() => window.scrollTo(0, lastScroll.current));
   };
   const open = (i: number) => {
     W(i);
@@ -161,6 +223,7 @@ function App() {
   };
   const talk = (i: number) => {
     T(i);
+    patch({ unread: { ...s.unread, [i]: 0 } });
     B("");
     go(3);
   };
@@ -172,7 +235,7 @@ function App() {
     (i) => (!filter || cities[i % 3] === filter) && !matches.includes(i),
   );
   const person = deck[idx % deck.length];
-  const today = new Date().toDateString();
+  const today = String(moscow(Date.now()));
   const money = (n: number, label: string) =>
     patch({
       balance: s.balance + n,
@@ -207,6 +270,33 @@ function App() {
     </button>
   );
   const bonus = s.day === today;
+  const claim = () =>
+    set((v) => {
+      const d = moscow(Date.now());
+      if (+v.day === d || v.day === new Date().toDateString()) return v;
+      const index = rewardIndex(v, d),
+        amount = rewards[index];
+      return {
+        ...v,
+        balance: v.balance + amount,
+        streak: index + 1,
+        day: String(d),
+        log: ["Ежедневный бонус +" + amount + " OC", ...v.log],
+      };
+    });
+  const mobileProps = {
+    s,
+    patch,
+    page,
+    go,
+    avatar,
+    names,
+    talk,
+    open,
+    show: M,
+    money,
+    claim,
+  };
   const gameCards = (
     <>
       <h2>Игровая вселенная</h2>
@@ -314,49 +404,57 @@ function App() {
     );
   return (
     <div className={s.simple ? "simple" : ""}>
-      <aside>
-        <h2>
-          <Orbit color="#b196ff" size={34} /> ОРБИТА
-        </h2>
-        {menu.map((title, i) => {
-          const Icon = icons[i];
-          return (
-            <button
-              key={title}
-              className={page === i ? "active" : ""}
-              onClick={() => go(i)}
-            >
-              <Icon size={21} />
-              {title}
-            </button>
-          );
-        })}
-        <small>Демоверсия · 18+</small>
-      </aside>
+      {mobile ? (
+        <MobileBars {...mobileProps} />
+      ) : (
+        <aside>
+          <h2>
+            <Orbit color="#b196ff" size={34} /> ОРБИТА
+          </h2>
+          {menu.map((title, i) => {
+            const Icon = icons[i];
+            return (
+              <button
+                key={title}
+                className={page === i ? "active" : ""}
+                onClick={() => go(i)}
+              >
+                <Icon size={21} />
+                {title}
+              </button>
+            );
+          })}
+          <small>Демоверсия · 18+</small>
+        </aside>
+      )}
       <main>
-        <header>
-          <button onClick={() => go(4)}>
-            {avatar(9)}
-            <span>
-              {s.name}
-              <small>Уровень 24 · VIP</small>
-            </span>
-          </button>
-          <button onClick={() => M("Кошелёк")}>
-            🟡 {s.balance.toLocaleString("ru")} <em>💎 250</em>
-          </button>
-          <button
-            aria-label="Уведомления"
-            onClick={() => {
-              M("Уведомления");
-              patch({ read: true });
-            }}
-          >
-            <Bell size={20} />
-            {!s.read && <i />}
-          </button>
-        </header>
-        {page === 0 ? (
+        {!mobile && (
+          <header>
+            <button onClick={() => go(4)}>
+              {avatar(9)}
+              <span>
+                {s.name}
+                <small>Уровень 24 · VIP</small>
+              </span>
+            </button>
+            <button onClick={() => M("Кошелёк")}>
+              {s.balance.toLocaleString("ru")} OC
+            </button>
+            <button
+              aria-label="Уведомления"
+              onClick={() => {
+                M("Уведомления");
+                patch({ read: true });
+              }}
+            >
+              <Bell size={20} />
+              {!s.read && <i />}
+            </button>
+          </header>
+        )}
+        {(mobile && page === 0) || page >= 8 ? (
+          <MobilePage key={page} {...mobileProps} />
+        ) : page === 0 ? (
           <div className="layout">
             <div>
               <article>
@@ -379,7 +477,11 @@ function App() {
                   <img src={gift} />
                   <span>
                     Ежедневный бонус
-                    <small>{bonus ? "Получено сегодня" : "+100 орбов"}</small>
+                    <small>
+                      {bonus
+                        ? "Получено сегодня"
+                        : "+" + rewards[rewardIndex(s, +today)] + " OC"}
+                    </small>
                   </span>
                   <ChevronRight />
                 </button>
@@ -443,7 +545,12 @@ function App() {
             )}
           </section>
         ) : page === 2 ? (
-          room || gameCards
+          room || (
+            <>
+              {mobile && <button onClick={() => go(1)}>Знакомиться</button>}
+              {gameCards}
+            </>
+          )
         ) : page === 3 ? (
           <div className="chat">
             <section>
@@ -457,6 +564,9 @@ function App() {
               ].map((i) => row(i, talk))}
             </section>
             <section>
+              {mobile && (
+                <button onClick={() => go(10)}>← Личные сообщения</button>
+              )}
               <h3>{names[thread]}</h3>
               <p>Демочат · сообщения видны только вам</p>
               {(s.chat[thread] || []).map((m, i) => (
@@ -492,6 +602,14 @@ function App() {
         ) : page === 4 ? (
           <section>
             {profile(9)}
+            {mobile && (
+              <center>
+                <button onClick={() => M("Симпатии")}>Симпатии</button>
+                <button onClick={() => M("Кошелёк")}>
+                  Кошелёк · {s.balance} OC
+                </button>
+              </center>
+            )}
             <ArrowStats />
             <MafiaStats />
             <center>
@@ -533,7 +651,7 @@ function App() {
                       ? "Надето"
                       : owned
                         ? "Надеть"
-                        : "Купить за 500 🟡"}
+                        : "Купить за 500 OC"}
                   </button>
                 </p>
               );
@@ -588,7 +706,11 @@ function App() {
             </button>
           </section>
         )}
-        <footer>ОРБИТА · 18+ · Демонстрация с вымышленными участниками</footer>
+        {!(mobile && page === 0) && (
+          <footer>
+            ОРБИТА · 18+ · Демонстрация с вымышленными участниками
+          </footer>
+        )}
       </main>
       <dialog ref={dialog} onCancel={() => M("")}>
         <button
@@ -629,7 +751,7 @@ function App() {
                 talk(who);
               }}
             >
-              Роза · 100 🟡
+              Роза · 100 OC
             </button>
             <button
               onClick={() => {
@@ -680,15 +802,32 @@ function App() {
             className="primary"
             disabled={bonus}
             onClick={() => {
-              money(100, modal);
-              patch({ day: today });
+              claim();
             }}
           >
-            {bonus ? "Сегодня уже получено" : "Забрать 100 орбов"}
+            {bonus
+              ? "Сегодня уже получено"
+              : "Забрать " + rewards[rewardIndex(s, +today)] + " OC"}
           </button>
+        ) : modal === "Орбит Коины" ? (
+          <>
+            <p>Баланс · {s.balance} OC</p>
+            <p>Демопополнение без оплаты</p>
+            {[100, 500, 1000].map((n) => (
+              <button
+                key={n}
+                onClick={() => {
+                  money(n, "Демопополнение");
+                  M("Кошелёк");
+                }}
+              >
+                +{n} OC
+              </button>
+            ))}
+          </>
         ) : modal === "Кошелёк" ? (
           <>
-            <p>{s.balance} орбов · 250 кристаллов</p>
+            <p>{s.balance} OC</p>
             {s.log.map((l, i) => (
               <p key={i}>{l}</p>
             ))}

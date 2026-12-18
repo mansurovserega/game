@@ -465,7 +465,7 @@ export default function Mafia({
     >
       {plans.map((v, i) => (
         <option key={i} value={i}>
-          {v} ч · {pricesRoom[i]} орбов
+          {v} ч · {pricesRoom[i]} OC
         </option>
       ))}
     </select>
@@ -985,7 +985,7 @@ export default function Mafia({
               Ручной запуск
             </label>
             <p>
-              Баланс {s.balance} · Стоимость {pricesRoom[plan]} орбов
+              Баланс {s.balance} · Стоимость {pricesRoom[plan]} OC
             </p>
             <button
               className="primary"

@@ -759,7 +759,7 @@ export default function Arrows({
             ) : (
               <>
                 <h3>Подарок · {name(who)}</h3>
-                <p>Баланс {s.balance} орбов</p>
+                <p>Баланс {s.balance} OC</p>
                 {gifts.map((g, i) => (
                   <button
                     key={g}

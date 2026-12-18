@@ -22,6 +22,7 @@ try {
       await p.evaluate(() => JSON.parse(sessionStorage.arrowRound).phase),
       v,
     );
+  await click("Игры");
   await click("Стрелы");
   await click("Отменить поиск");
   await tick(5000);

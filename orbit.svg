@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 172">
+<defs>
+<radialGradient id="orb" cx=".32" cy=".17" r=".86"><stop stop-color="#edcdff"/><stop offset=".2" stop-color="#b475ff"/><stop offset=".63" stop-color="#6c36d3"/><stop offset=".9" stop-color="#43129a"/><stop offset="1" stop-color="#9558ff"/></radialGradient>
+<linearGradient id="ring"><stop stop-color="#7d5dee"/><stop offset=".33" stop-color="#ffe6ff"/><stop offset=".55" stop-color="#d696ff"/><stop offset="1" stop-color="#8363ff"/></linearGradient>
+<clipPath id="disk"><circle r="59"/></clipPath></defs>
+<g transform="translate(100 86) rotate(-28)" fill="none">
+<ellipse rx="105" ry="21" stroke="url(#ring)" stroke-width="7"/><circle r="59" fill="url(#orb)" stroke="#c5a0ff" stroke-width="1.5"/>
+<g clip-path="url(#disk)" stroke="#debaff" opacity=".17"><path d="M-68 -27Q0 4 68 -27M-69 17Q0 46 69 17" stroke-width="9"/><path d="M-69 -20Q0 11 69 -20M-70 38Q0 60 70 38" stroke-width="3"/></g>
+<path d="M-105 0A105 21 0 0 0 105 0" stroke="url(#ring)" stroke-width="8"/><path d="M-109 0A109 28 0 0 0 109 0" stroke="#e5bbff" stroke-width="2"/>
+</g></svg>

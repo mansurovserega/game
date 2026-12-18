@@ -97,6 +97,7 @@ try {
       v,
     );
   const back = () => p.getByLabel("Назад", { exact: true }).click();
+  await click("Игры");
   await click("Мафия");
   await click("Комнаты");
   await click("Смотреть");

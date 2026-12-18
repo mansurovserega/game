@@ -601,7 +601,7 @@ export default function Party({
     >
       {hours.map((h, i) => (
         <option key={h} value={i}>
-          {h} ч · {costs[i]} орбов
+          {h} ч · {costs[i]} OC
         </option>
       ))}
     </select>
@@ -611,7 +611,7 @@ export default function Party({
       Баланс {s.balance} ·{" "}
       {s.balance >= costs[plan]
         ? "Останется " + (s.balance - costs[plan])
-        : "Недостаточно орбов"}
+        : "Недостаточно OC"}
     </p>
   );
   const owned = room.owner;
@@ -788,7 +788,7 @@ export default function Party({
                       : "Вы наблюдаете за игрой"}
                   </small>
                 ) : phase === "result" && involved ? (
-                  <b>+20 орбов за участие</b>
+                  <b>+20 OC за участие</b>
                 ) : (
                   <small>
                     {phase === "wait"
@@ -1081,7 +1081,7 @@ export default function Party({
                   onClick={() => I(i)}
                 >
                   {g}
-                  <small>{prices[i]} 🟡</small>
+                  <small>{prices[i]} OC</small>
                 </button>
               ))}
             </div>
