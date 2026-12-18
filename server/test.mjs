@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { strict as assert } from "node:assert";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -101,6 +102,18 @@ try {
   const [a, b, c] = users,
     uid = a.s.me.id,
     to = b.s.me.id;
+  assert.deepEqual(
+    users.map((x) => x.s.me.id),
+    [2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  );
+  await act(a, "profile", {
+    id: 999,
+    name: "Новый ник",
+    city: "Павлодар",
+    bio: "",
+  });
+  await wait(() => a.s.users[uid].name === "Новый ник");
+  assert.equal(a.s.me.id, uid);
   const double = await connect(tokens[0]);
   await wait(() => a.s.present.length === 10);
   const claims = await Promise.all(
@@ -138,12 +151,48 @@ try {
   await wait(() => a.s.room?.phase === "count");
   assert.equal(Object.keys(a.s.room.roles).length, 0);
   await stop();
+  const db = new DatabaseSync(root + "/orbita.sqlite");
+  try {
+    assert.throws(
+      () => db.exec("UPDATE account SET id=999 WHERE id=2"),
+      /permanent/,
+    );
+    assert.throws(
+      () => db.exec("UPDATE account SET rowid=999 WHERE id=2"),
+      /permanent/,
+    );
+    assert.throws(
+      () => db.exec("DELETE FROM account WHERE id=2"),
+      /cannot be deleted/,
+    );
+    assert.throws(
+      () =>
+        db.exec(
+          "INSERT OR REPLACE INTO account(id,login,name,gender) VALUES(2,'other','other','m')",
+        ),
+      /already exists/,
+    );
+    assert.throws(
+      () =>
+        db.exec(
+          "INSERT INTO account(id,login,name,gender) VALUES(999,'other','other','m')",
+        ),
+      /next account ID/,
+    );
+  } finally {
+    db.close();
+  }
   await start();
   const restored = await connect(tokens[0]);
   assert.equal(restored.s.me.balance, 975);
   assert.equal(restored.s.room.kind, "mafia");
   assert.equal(restored.s.messages.length, 2);
-  assert((await auth({ ...reg(1), mode: "login" })).token);
+  const fresh = await connect((await auth({ ...reg(1), mode: "login" })).token);
+  assert.equal(fresh.s.me.id, uid);
+  assert.equal(fresh.s.users[uid].name, "Новый ник");
+  assert.equal((await connect((await auth(vk)).token)).s.me.id, 1);
+  assert.equal((await connect((await auth(reg(99))).token)).s.me.id, 12);
+  console.log("Permanent sequential account IDs OK");
   console.log(
     "Network: VK fixture, 10 accounts, sessions, gifts, midnight claim, privacy, games and restart OK",
   );

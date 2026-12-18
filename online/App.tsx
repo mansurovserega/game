@@ -641,7 +641,7 @@ function World({
     >
       {face(x)}
       <span>
-        {x.name} · №{x.id}
+        {x.name} · ID {x.id}
         <small>
           {chat
             ? dm(x.id).at(-1)?.body
@@ -842,12 +842,16 @@ function World({
           <section>
             <h2>Друзья и участники</h2>
             <input
-              placeholder="Найти по имени"
+              placeholder="Найти по имени или ID"
               value={q}
               onChange={(e) => Q(e.target.value)}
             />
             {others
-              .filter((x) => x.name.toLowerCase().includes(q.toLowerCase()))
+              .filter(
+                (x) =>
+                  x.name.toLowerCase().includes(q.trim().toLowerCase()) ||
+                  String(x.id) === q.trim().replace(/^(?:id|№)\s*/i, ""),
+              )
               .sort((a, b) => Number(incoming(b.id)) - Number(incoming(a.id)))
               .map((x) => row(x))}
             {!others.length && (
@@ -860,9 +864,10 @@ function World({
         ) : page === 3 ? (
           <section>
             <h2>
-              {u.name} · №{id}
+              {u.name} · ID {id}
             </h2>
             {face(u, 80)}
+            <p>Ваш ID — постоянный номер регистрации в Орбите.</p>
             <form onSubmit={edit}>
               <label>
                 Никнейм
@@ -943,7 +948,7 @@ function World({
           <section>
             {face(other, 86)}
             <h2>
-              {other.name} · №{who}
+              {other.name} · ID {who}
             </h2>
             <p>
               {other.city} · {present.includes(who) ? "В сети" : "Не в сети"}
