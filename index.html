@@ -1,9 +1,72 @@
 <!doctype html>
 <html lang="ru">
-  <meta charset="UTF-8" /><meta
-    name="viewport"
-    content="width=device-width, initial-scale=1,viewport-fit=cover"
-  /><title>ОРБИТА • Твой мир</title>
-  <div id="root"></div>
-  <script type="module" src="/online/App.tsx"></script>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0c081b" />
+    <title>ОРБИТА • Твой мир</title>
+    <style>
+      body {
+        margin: 0;
+        background: #0c081b;
+      }
+      #launch {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        background: #0c081b;
+        color: white;
+        text-align: center;
+      }
+    </style>
+    <link rel="stylesheet" href="/online/launch.css" />
+  </head>
+  <body>
+    <div id="launch">
+      <div class="cosmos" aria-hidden="true">
+        <div></div>
+        <div></div>
+        <div></div>
+      </div>
+      <div class="intro">
+        <div class="emblem" aria-hidden="true">
+          <div class="trail"><div></div></div>
+          <img src="/orbit.svg" alt="" fetchpriority="high" />
+          <div class="trail small"><div></div></div>
+        </div>
+        <div class="wordmark">ОРБИТА</div>
+        <div class="tagline">Твоя вселенная общения</div>
+        <div class="feedback">
+          <div id="loader" role="status">
+            <div class="progressLine">
+              <span id="stage">Запускаем Орбиту…</span
+              ><strong id="percent">0%</strong>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="Загрузка Орбиты"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+              id="track"
+            >
+              <div></div>
+            </div>
+            <div id="slow" hidden>Загрузка занимает чуть больше времени…</div>
+          </div>
+          <div id="failure" role="alert" hidden>
+            <strong></strong>
+            <p></p>
+            <button type="button">Повторить</button>
+          </div>
+        </div>
+      </div>
+      <div class="release"></div>
+    </div>
+    <div id="root" inert></div>
+    <script type="module" src="/online/launch.ts"></script>
+  </body>
 </html>

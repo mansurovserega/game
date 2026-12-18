@@ -9,6 +9,7 @@ services:
       VK_SECRET: ${VK_SECRET:-}
       VK_USERS: ${VK_USERS:-}
       ORIGIN: https://${DOMAIN:?Set DOMAIN in .env}
+      MAINTENANCE: ${MAINTENANCE:-0}
       TRUST_PROXY: "1"
     volumes:
       - orbita:/app/data

@@ -21,7 +21,7 @@ async function start() {
       INVITE_CODE: invite,
       DATA_DIR: root,
       ORIGIN: "",
-      VK_USERS: "123",
+      VK_USERS: "123,456",
       VK_SECRET: secret,
       VK_APP_ID: "789",
     },
@@ -94,7 +94,12 @@ try {
       "&sign=" +
       createHmac("sha256", secret).update(query).digest("base64url"),
   };
+  assert.deepEqual(
+    await auth({ mode: "vk", lookup: true, launch: vk.launch }),
+    { first: true },
+  );
   assert((await auth(vk)).token);
+  assert((await auth({ mode: "vk", lookup: true, launch: vk.launch })).token);
   assert(!(await auth({ ...vk, launch: vk.launch + "bad" })).token);
   const tokens = [];
   for (let i = 1; i <= 10; i++) tokens.push((await auth(reg(i))).token);
@@ -200,6 +205,63 @@ try {
     const { chromium } = await import("playwright");
     browser = await chromium.launch({ channel: "msedge" });
     const errors = [];
+    const splash = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+    });
+    splash.on("pageerror", (e) => errors.push(e.message));
+    splash.setDefaultTimeout(8000);
+    await splash.route(
+      "**/api/config",
+      (route) => route.fulfill({ status: 503, json: { maintenance: true } }),
+      { times: 1 },
+    );
+    await splash.goto(url);
+    await splash.getByText("Технические работы").waitFor();
+    await splash.route("**/api/config", (route) => route.abort(), { times: 1 });
+    await splash.getByText("Проверить снова").click();
+    await splash.getByText("Нет подключения").waitFor();
+    await splash.route(
+      "**/api/config",
+      async (route) => {
+        await delay(5600);
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await splash.getByText("Повторить").click();
+    await splash.locator("#slow").waitFor();
+    assert.equal(await splash.locator("#percent").innerText(), "10%");
+    await splash.locator("#launch").waitFor({ state: "detached" });
+    await splash.goto(url + "/?" + vk.launch);
+    await splash.locator(".oc-home").waitFor();
+    await splash.locator("#launch").waitFor({ state: "detached" });
+    assert(await splash.evaluate(() => performance.now() >= 1500));
+    await splash.getByText("Игры", { exact: true }).click();
+    assert.equal(await splash.locator("#launch").count(), 0);
+    await splash.reload();
+    await splash.locator(".oc-home").waitFor();
+    await splash.locator("#launch").waitFor({ state: "detached" });
+    const newVk = query.replace("user_id=123", "user_id=456");
+    const firstLaunch =
+      url +
+      "/?" +
+      newVk +
+      "&sign=" +
+      createHmac("sha256", secret).update(newVk).digest("base64url");
+    await splash.goto(firstLaunch);
+    await splash.locator("#launch").waitFor({ state: "detached" });
+    await splash.getByText("Создание профиля · 18+").waitFor();
+    await splash.locator("[name=name]").fill("Тест запуска");
+    await splash.locator("input[type=checkbox]").check();
+    await splash.getByText("Создать профиль", { exact: true }).click();
+    await splash.locator(".oc-home").waitFor();
+    await splash.goto(firstLaunch);
+    await splash.locator("#launch").waitFor({ state: "detached" });
+    await splash.locator(".oc-account").getByText("Тест запуска").waitFor();
+    await splash.close();
+    console.log(
+      "Launch: retry, maintenance, slow network, VK onboarding and returning user, resume OK",
+    );
     const pages = await Promise.all(
       [11, 12, 13].map(async (i) => {
         const p = await browser.newPage({

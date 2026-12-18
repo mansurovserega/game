@@ -1,3 +1,4 @@
+import type { Startup } from "./launch";
 import { useState, useEffect, useRef, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { io, type Socket } from "socket.io-client";
@@ -102,9 +103,9 @@ type Cmd = (
 ) => Promise<boolean>;
 const params = location.search;
 const vk = new URLSearchParams(params).has("vk_app_id");
-if (vk) {
-  bridge.send("VKWebAppInit").catch(() => {});
-  history.replaceState(null, "", location.pathname);
+export async function initVK() {
+  if (window.parent !== window || bridge.isEmbedded() || bridge.isWebView())
+    await bridge.send("VKWebAppInit");
 }
 const cached = new Map<string, string>();
 function face(u: User, n = 42) {
@@ -175,7 +176,7 @@ function Login({ enter }: { enter: (t: string) => void }) {
       <section>
         <img src={planet} width="94" />
         <h1>ОРБИТА</h1>
-        <p>Закрытое тестирование · 18+</p>
+        <p>{vk ? "Создание профиля · 18+" : "Закрытое тестирование · 18+"}</p>
         <form onSubmit={submit}>
           {!vk && (
             <>
@@ -238,7 +239,7 @@ function Login({ enter }: { enter: (t: string) => void }) {
           {error && <p role="alert">{error}</p>}
           <button disabled={busy} className="primary">
             {vk
-              ? "Войти через VK"
+              ? "Создать профиль"
               : mode === "login"
                 ? "Войти"
                 : "Создать аккаунт"}
@@ -1039,12 +1040,18 @@ function World({
     </>
   );
 }
-function App() {
-  const [token, T] = useState(vk ? "" : localStorage.netToken || ""),
+function App({ startup }: { startup: Startup }) {
+  const [token, T] = useState(startup.token),
     [data, D] = useState<State | null>(null),
     [error, E] = useState(""),
     [live, L] = useState(false);
   const socket = useRef<Socket | null>(null);
+  const prepared = useRef(false);
+  useEffect(() => {
+    if (prepared.current || (token && !data)) return;
+    prepared.current = true;
+    startup.ready();
+  }, [token, data]);
   function clear() {
     localStorage.removeItem("netToken");
     T("");
@@ -1055,7 +1062,32 @@ function App() {
     if (!token) return;
     const c = io({ auth: { token } });
     socket.current = c;
-    c.on("state", (s) => {
+    c.on("connect", () => startup.progress(35));
+    c.on("state", (s: State) => {
+      if (!prepared.current) {
+        if (!s?.users?.[s.me?.id]) return startup.fail();
+        face(s.users[s.me.id]);
+        startup.progress(50);
+        if (
+          !Number.isSafeInteger(s.me.balance) ||
+          !Array.isArray(s.ledger) ||
+          !s.rewards?.length
+        )
+          return startup.fail();
+        startup.progress(60);
+        if (
+          !Array.isArray(s.messages) ||
+          !Array.isArray(s.alerts) ||
+          !Array.isArray(s.friends)
+        )
+          return startup.fail();
+        startup.progress(70);
+        if (!Array.isArray(s.waiting) || (s.room && !games[s.room.kind]))
+          return startup.fail();
+        startup.progress(85);
+        if (!Array.isArray(s.present) || !Number.isFinite(s.now))
+          return startup.fail();
+      }
       D(s);
       L(true);
     });
@@ -1065,6 +1097,10 @@ function App() {
     });
     c.on("connect_error", (e) => {
       if (e.message === "SESSION") clear();
+      else if (!prepared.current) {
+        c.disconnect();
+        startup.fail();
+      }
     });
     return () => {
       c.disconnect();
@@ -1098,6 +1134,7 @@ function App() {
         <Login
           enter={(t) => {
             localStorage.netToken = t;
+            if (vk) history.replaceState(null, "", location.pathname);
             T(t);
           }}
         />
@@ -1120,4 +1157,8 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+export function mount(startup: Startup) {
+  createRoot(document.getElementById("root")!).render(
+    <App startup={startup} />,
+  );
+}

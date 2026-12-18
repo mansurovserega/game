@@ -1,0 +1,248 @@
+#launch {
+  font:
+    500 15px "Manrope Variable",
+    system-ui,
+    sans-serif;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  overflow: auto;
+  isolation: isolate;
+  transition: opacity 0.42s ease;
+  box-sizing: border-box;
+  padding: calc(32px + env(safe-area-inset-top)) 20px
+    calc(18px + env(safe-area-inset-bottom));
+}
+#launch .cosmos {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at 50% 40%, #422080 0%, transparent 43%),
+    radial-gradient(ellipse at 85% 5%, #26164c, transparent 47%),
+    radial-gradient(ellipse at 5% 90%, #241145, transparent 49%),
+    linear-gradient(#0b071d, #0d0921 55%, #090719);
+  animation: arrive 0.5s ease-out;
+}
+.cosmos > div {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(1.4px 1.4px at 12% 19%, white, transparent) 0 0/123px 173px,
+    radial-gradient(1.7px 1.7px at 43% 84%, #ceb7ff, transparent) 0 0/179px
+      219px,
+    radial-gradient(1px 1px at 79% 46%, white, transparent) 0 0/67px 89px;
+  animation: shimmer 3.4s infinite alternate;
+}
+.cosmos > div:nth-child(2) {
+  transform: scale(1.21) rotate(180deg);
+  animation-delay: -2s;
+}
+.cosmos > div:nth-child(3) {
+  transform: scale(1.53) translate(4%, 8%);
+  animation-duration: 2.3s;
+  animation-delay: -0.65s;
+}
+#launch .intro {
+  width: min(100%, 370px);
+  margin: auto;
+  display: grid;
+  justify-items: center;
+}
+.emblem {
+  position: relative;
+  width: min(76vw, 307px, 42vh);
+  min-width: 155px;
+  aspect-ratio: 1.18;
+  display: grid;
+  place-items: center;
+  animation: emerge 0.6s both;
+}
+.emblem img {
+  width: 75%;
+  filter: drop-shadow(0 0 22px #b277ffaa);
+  animation: breathe 3.6s infinite alternate ease-in-out;
+  transition:
+    scale 0.32s,
+    filter 0.32s;
+}
+.trail {
+  position: absolute;
+  inset: 6% 8%;
+  border-radius: 50%;
+  transform: rotate(-29deg) scaleX(1.29) scaleY(0.64);
+  border: 1px solid #d8b3ff4a;
+}
+.trail.small {
+  inset: 14% 15%;
+  transform: rotate(-29deg) scaleX(1.5) scaleY(0.52);
+  border-color: #f8daff33;
+}
+.trail > div {
+  position: absolute;
+  inset: 0;
+  animation: revolve 7s linear infinite;
+}
+.trail.small > div {
+  animation: revolve 5s linear infinite reverse;
+}
+.trail > div:before,
+.trail > div:after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -3px;
+  width: 6px;
+  height: 8px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow:
+    0 0 8px 3px #d59aff,
+    0 0 18px 5px #8a38ff;
+}
+.trail > div:after {
+  top: 0;
+  left: 50%;
+  background: #86e1ff;
+  width: 4px;
+  height: 5px;
+  box-shadow: 0 0 8px 2px #49a7ff;
+}
+.wordmark {
+  font:
+    800 clamp(30px, 9.5vw, 44px) "Unbounded Variable",
+    system-ui;
+  letter-spacing: 0.09em;
+  text-indent: 0.09em;
+  text-shadow: 0 0 30px #af75ff70;
+  animation: emerge 0.48s 0.2s both;
+}
+.tagline {
+  font-size: clamp(14px, 4.3vw, 17px);
+  letter-spacing: 0.03em;
+  margin-top: 10px;
+  color: #ded2fa;
+  animation: arrive 0.48s 0.35s both;
+}
+.feedback {
+  margin-top: clamp(32px, 9vh, 90px);
+  width: 96%;
+  min-height: 85px;
+  animation: arrive 0.35s 0.44s both;
+}
+.progressLine {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  text-align: left;
+  font-size: 14px;
+  color: #ede6ff;
+}
+#percent {
+  font-variant-numeric: tabular-nums;
+  color: #d0acff;
+}
+#track {
+  background: #ffffff19;
+  height: 6px;
+  margin-top: 14px;
+  border-radius: 16px;
+}
+#track div {
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #8047fc, #d178fe, #ff9bd9);
+  box-shadow: 0 0 14px #ae60ff;
+  transition: width 0.17s ease;
+}
+#slow,
+#failure p {
+  font-size: 13px;
+  color: #c8b7ec;
+  margin: 14px 0;
+}
+#failure button {
+  font:
+    700 15px "Manrope Variable",
+    sans-serif;
+  background: #8547dd;
+  color: white;
+  padding: 13px 24px;
+  border: 0;
+  border-radius: 14px;
+  cursor: pointer;
+}
+#launch .release {
+  font-size: 12px;
+  color: #a599be;
+  letter-spacing: 0.08em;
+  margin-top: 12px;
+}
+#launch.complete .emblem img {
+  scale: 1.1;
+  filter: drop-shadow(0 0 34px #d197ff);
+}
+#launch.fade {
+  opacity: 0;
+  pointer-events: none;
+}
+#launch.sleeping *,
+#launch.sleeping *:before,
+#launch.sleeping *:after {
+  animation-play-state: paused;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes emerge {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.84);
+  }
+}
+@keyframes breathe {
+  to {
+    transform: scale(1.045);
+  }
+}
+@keyframes shimmer {
+  from {
+    opacity: 0.27;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes revolve {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #launch,
+  #launch * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media (max-height: 520px) {
+  #launch {
+    padding-top: 10px;
+  }
+  .emblem {
+    min-width: 110px;
+    width: 30vh;
+  }
+  .wordmark {
+    font-size: 25px;
+  }
+  .feedback {
+    margin-top: 16px;
+    min-height: 55px;
+  }
+}

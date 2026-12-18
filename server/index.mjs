@@ -145,6 +145,14 @@ app.use((req, res, next) => {
 });
 app.use(express.json({ limit: "12kb" }));
 app.get("/health", (_, res) => res.json({ ok: one("SELECT 1 ok").ok === 1 }));
+app.use("/api", (_, res, next) => {
+  res.set("Cache-Control", "no-store");
+  if (process.env.MAINTENANCE === "1")
+    return res
+      .status(503)
+      .json({ maintenance: true, error: "Технические работы" });
+  next();
+});
 app.get("/api/config", (_, res) =>
   res.json({
     browser: !!INVITE_CODE,
@@ -189,6 +197,7 @@ app.post(
         );
         key = "vk:" + user;
         a = one("SELECT * FROM account WHERE login=?", key);
+        if (!a && req.body.lookup === true) return res.json({ first: true });
       } else {
         check(INVITE_CODE && ["register", "login"].includes(mode));
         key = "web:" + clean(login, 32, 3).toLowerCase();
@@ -247,13 +256,9 @@ app.post(
       );
       res.set("Cache-Control", "no-store").json({ token });
     } catch (e) {
-      res
-        .status(400)
-        .json({
-          error: /^[А-ЯЁ]|^VK:/.test(e.message)
-            ? e.message
-            : "Вход не выполнен",
-        });
+      res.status(400).json({
+        error: /^[А-ЯЁ]|^VK:/.test(e.message) ? e.message : "Вход не выполнен",
+      });
     }
   },
 );
