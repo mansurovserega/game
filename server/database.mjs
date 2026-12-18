@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync, mkdirSync } from "node:fs";
 import pg from "pg";
+import { rootCertificates } from "node:tls";
 const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
 const url = process.env.DATABASE_URL?.trim();
 export const database = url ? "postgresql" : "sqlite";
@@ -16,7 +17,13 @@ if (url) {
     const parsed = new URL(url);
     if (!["postgresql:", "postgres:"].includes(parsed.protocol)) throw Error();
     const local = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
-    const ca = process.env.DATABASE_CA_CERT?.replaceAll("\\n", "\n");
+    const customCA = process.env.DATABASE_CA_CERT?.replaceAll("\\n", "\n");
+    // https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt
+    const ca =
+      customCA ||
+      (/\.supabase\.(com|co)$/.test(parsed.hostname)
+        ? [...rootCertificates, read("supabase-ca.crt")]
+        : undefined);
     pg.types.setTypeParser(20, Number);
     pool = new pg.Pool({
       host: parsed.hostname,

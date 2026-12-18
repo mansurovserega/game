@@ -11,7 +11,7 @@ ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 DATA_DIR=/app/data
 RUN mkdir -p /app/data && chown node:node /app/data
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-COPY server/index.mjs server/games.mjs server/lobbies.mjs server/database.mjs server/postgres.sql server/sqlite.sql ./server/
+COPY server/index.mjs server/games.mjs server/lobbies.mjs server/database.mjs server/postgres.sql server/sqlite.sql server/supabase-ca.crt ./server/
 COPY mafiaEngine.ts gifts.ts package.json ./
 USER node
 EXPOSE 3000
