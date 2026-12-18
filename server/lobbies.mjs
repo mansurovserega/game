@@ -51,11 +51,11 @@ function meta(number) {
     theme: 0,
   };
 }
-export function directory({
+export async function directory({
   rooms,
-  db,
+
   one,
-  run,
+  all,
   save,
   drop,
   people,
@@ -63,28 +63,25 @@ export function directory({
   tx,
   alert,
 }) {
-  db.exec(
-    "CREATE TABLE IF NOT EXISTS room_numbers(n INTEGER PRIMARY KEY AUTOINCREMENT)",
-  );
-  const number = () =>
-    Number(run("INSERT INTO room_numbers DEFAULT VALUES").lastInsertRowid);
-  function provision() {
+  const number = async () =>
+    (await one("INSERT INTO orbita.room_numbers DEFAULT VALUES RETURNING n")).n;
+  async function provision() {
     for (const kind of ["bottle", "mafia"]) {
       const list = [...rooms.values()].filter(
         (x) => x.kind === kind && !x.meta.owner,
       );
       let spare = list.filter((x) => !x.players.length && !x.spectators.length);
       while (spare.length > 1 && list.length > 3) {
-        drop(spare.pop());
+        await drop(spare.pop());
         list.pop();
       }
       while (list.length < 3 || !spare.length) {
         const r = {
           ...create(kind, Date.now()),
-          meta: meta(number()),
+          meta: meta(await number()),
           spectators: [],
         };
-        save(r);
+        await save(r);
         list.push(r);
         spare.push(r);
       }
@@ -92,11 +89,11 @@ export function directory({
   }
   for (const r of rooms.values())
     if (!r.meta) {
-      r.meta = meta(number());
+      r.meta = meta(await number());
       r.spectators = [];
-      save(r);
+      await save(r);
     }
-  provision();
+  await provision();
   const current = (id) =>
     [...rooms.values()].find(
       (x) =>
@@ -109,15 +106,14 @@ export function directory({
     (r.phase === "wait" || (r.kind === "bottle" && r.phase === "ready")) &&
     (r.kind === "mafia" ||
       r.players.filter((x) => u[x].gender === u[id].gender).length < 5);
-  function allowed(r, id) {
+  function allowed(r, id, friends) {
     const m = r.meta;
     if (m.banned.includes(id)) return false;
     if (!m.owner || m.owner === id || m.invited.includes(id)) return true;
     if (m.mode === "friends")
-      return !!one(
-        "SELECT 1 FROM friends a JOIN friends b ON a.sender=b.recipient AND a.recipient=b.sender WHERE a.sender=? AND a.recipient=?",
-        id,
-        m.owner,
+      return (
+        friends.some((x) => x.sender === id && x.recipient === m.owner) &&
+        friends.some((x) => x.sender === m.owner && x.recipient === id)
       );
     return m.mode !== "invite";
   }
@@ -147,12 +143,12 @@ export function directory({
       invited: m.invited.includes(id),
     };
   }
-  function list(id, u) {
+  function list(id, u, friends) {
     return [...rooms.values()]
       .filter(
         (r) =>
           r.kind !== "arrows" &&
-          allowed(r, id) &&
+          allowed(r, id, friends) &&
           (!r.meta.until || r.meta.until > Date.now()),
       )
       .map((r) => info(r, id, u))
@@ -170,7 +166,7 @@ export function directory({
     }
     return { ...data, watching, meta: info(r, id, u) };
   }
-  function reset(r, now) {
+  async function reset(r, now) {
     const next = {
       ...create(r.kind, now),
       id: r.id,
@@ -178,20 +174,20 @@ export function directory({
       spectators: r.spectators,
       log: r.log.filter((x) => x.channel === "room").slice(-40),
     };
-    const u = people();
+    const u = await people();
     for (const x of r.players)
       if (!r.left.includes(x) && (r.kind !== "bottle" || !r.dead.includes(x)))
         join(next, x, u, now);
-    save(next);
+    await save(next);
   }
-  function exit(r, id, t) {
+  async function exit(r, id, t) {
     if (r.spectators.includes(id))
       r.spectators = r.spectators.filter((x) => x !== id);
-    else leave(r, id, t, people());
+    else leave(r, id, t, await people());
     if (!r.players.some((x) => !r.left.includes(x))) {
-      if (r.kind === "arrows") drop(r);
-      else reset(r, t);
-    } else save(r);
+      if (r.kind === "arrows") await drop(r);
+      else await reset(r, t);
+    } else await save(r);
   }
   function configure(m, b) {
     check(modes.includes(b.mode));
@@ -203,9 +199,9 @@ export function directory({
       if (!m.pass || b.password) m.pass = password(b.password);
     } else delete m.pass;
   }
-  function handle(id, b, now) {
+  async function handle(id, b, now) {
     const r = current(id),
-      u = people();
+      u = await people();
     if (b.type === "join" || b.type === "watch") {
       check(!r, "Сначала выйдите из игры");
       check(["mafia", "bottle", "arrows"].includes(b.kind));
@@ -217,11 +213,25 @@ export function directory({
             )
             .sort((a, b) => b.players.length - a.players.length)[0];
       if (!dest && !b.room)
-        dest = { ...create(b.kind, now), meta: meta(number()), spectators: [] };
+        dest = {
+          ...create(b.kind, now),
+          meta: meta(await number()),
+          spectators: [],
+        };
       check(
         dest &&
           dest.kind === b.kind &&
-          allowed(dest, id) &&
+          allowed(
+            dest,
+            id,
+            dest.meta.mode === "friends"
+              ? await all(
+                  "SELECT * FROM orbita.friends WHERE sender=? OR recipient=?",
+                  id,
+                  id,
+                )
+              : [],
+          ) &&
           (!dest.meta.until || dest.meta.until > now),
         "Комната недоступна",
       );
@@ -243,8 +253,8 @@ export function directory({
         check(eligible(dest, id, u), "Нет подходящего места");
         join(dest, id, u, now);
       }
-      save(dest);
-      provision();
+      await save(dest);
+      await provision();
       return;
     }
     if (b.type === "rent") {
@@ -252,7 +262,7 @@ export function directory({
       const amount = price(b.kind, b.hours);
       const dest = {
           ...create(b.kind, now),
-          meta: meta(number()),
+          meta: meta(await number()),
           spectators: [],
         },
         m = dest.meta;
@@ -265,9 +275,9 @@ export function directory({
         m.manual = !!b.manual;
       }
       join(dest, id, u, now);
-      tx(() => {
-        credit(id, -amount, "Аренда №" + m.number, "rent:" + dest.id);
-        save(dest);
+      await tx(async () => {
+        await credit(id, -amount, "Аренда №" + m.number, "rent:" + dest.id);
+        await save(dest);
       });
       return;
     }
@@ -277,7 +287,7 @@ export function directory({
       check(r.spectators.includes(id) && eligible(r, id, u));
       join(r, id, u, now);
       r.spectators = r.spectators.filter((x) => x !== id);
-      save(r);
+      await save(r);
       return;
     }
     if (b.type === "invite") {
@@ -291,7 +301,7 @@ export function directory({
           r.kind !== "arrows",
       );
       if (!m.invited.includes(b.to)) m.invited.push(b.to);
-      alert(
+      await alert(
         b.to,
         u[id].name +
           " приглашает · " +
@@ -299,7 +309,7 @@ export function directory({
           " №" +
           m.number,
       );
-      save(r);
+      await save(r);
       return;
     }
     check(m.owner === id, "Только владелец комнаты");
@@ -307,9 +317,9 @@ export function directory({
       const amount = price(r.kind, b.hours);
       const next = structuredClone(r);
       next.meta.until = Math.max(m.until, now) + b.hours * 3600000;
-      tx(() => {
-        credit(id, -amount, "Продление №" + m.number, randomUUID());
-        save(next);
+      await tx(async () => {
+        await credit(id, -amount, "Продление №" + m.number, randomUUID());
+        await save(next);
       });
       return;
     }
@@ -317,7 +327,7 @@ export function directory({
       const next = structuredClone(r);
       configure(next.meta, b);
       if (!next.meta.watch) next.spectators = [];
-      save(next);
+      await save(next);
       return;
     }
     if (b.type === "ban") {
@@ -327,7 +337,7 @@ export function directory({
           (r.kind !== "mafia" || r.phase === "wait"),
       );
       m.banned.push(b.to);
-      exit(r, b.to, now);
+      await exit(r, b.to, now);
       return;
     }
     if (b.type === "close") {
@@ -335,7 +345,7 @@ export function directory({
         r.kind !== "mafia" || ["wait", "end"].includes(r.phase),
         "Дождитесь окончания партии",
       );
-      drop(r);
+      await drop(r);
       return;
     }
     check(false);

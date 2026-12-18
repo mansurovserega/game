@@ -3,7 +3,7 @@ import express from "express";
 import { rateLimit } from "express-rate-limit";
 import { createServer } from "node:http";
 import { Server } from "socket.io";
-import { DatabaseSync } from "node:sqlite";
+import { one, all, run, tx, database, serial } from "./database.mjs";
 import {
   randomBytes,
   createHash,
@@ -12,7 +12,7 @@ import {
   scrypt,
 } from "node:crypto";
 import { promisify } from "node:util";
-import { mkdirSync } from "node:fs";
+
 import {
   create,
   join,
@@ -26,7 +26,7 @@ import { gifts, prices } from "../gifts.ts";
 const {
   PORT = "3000",
   HOST = process.env.RENDER ? "0.0.0.0" : "127.0.0.1",
-  DATA_DIR = "data",
+
   INVITE_CODE = "",
   VK_APP_ID = "",
   VK_SECRET = "",
@@ -37,45 +37,6 @@ if (INVITE_CODE && INVITE_CODE.length < 16)
   throw Error("INVITE_CODE: минимум 16 символов");
 if (!INVITE_CODE && !(VK_APP_ID && VK_SECRET && VK_USERS))
   throw Error("Задайте INVITE_CODE или параметры VK в .env");
-mkdirSync(DATA_DIR, { recursive: true });
-const db = new DatabaseSync(DATA_DIR + "/orbita.sqlite");
-db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
-CREATE TABLE IF NOT EXISTS account(id INTEGER PRIMARY KEY AUTOINCREMENT,login TEXT UNIQUE NOT NULL,hash TEXT,salt TEXT,name TEXT NOT NULL,gender TEXT NOT NULL,city TEXT DEFAULT '',bio TEXT DEFAULT '',created INTEGER,balance INTEGER NOT NULL DEFAULT 0 CHECK(balance>=0),day INTEGER DEFAULT 0,streak INTEGER DEFAULT 0);
--- Registration numbers stay attached to their original identity.
-CREATE TRIGGER IF NOT EXISTS account_identity_fixed BEFORE UPDATE ON account
-WHEN NEW.id IS NOT OLD.id OR NEW.login IS NOT OLD.login
-BEGIN SELECT RAISE(ABORT,'account identity is permanent'); END;
-CREATE TRIGGER IF NOT EXISTS account_no_delete BEFORE DELETE ON account
-BEGIN SELECT RAISE(ABORT,'account ID cannot be deleted'); END;
--- REPLACE can implicitly delete a row without firing DELETE triggers.
-CREATE TRIGGER IF NOT EXISTS account_no_replace BEFORE INSERT ON account
-WHEN EXISTS(SELECT 1 FROM account WHERE id=NEW.id OR login=NEW.login)
-BEGIN SELECT RAISE(ABORT,'account identity already exists'); END;
-CREATE TRIGGER IF NOT EXISTS account_sequence AFTER INSERT ON account
-WHEN NEW.id <> (SELECT MAX(id) FROM account)
-  OR NEW.id <> COALESCE((SELECT MAX(id) FROM account WHERE id < NEW.id),0)+1
-BEGIN SELECT RAISE(ABORT,'expected next account ID'); END;
-CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid INTEGER REFERENCES account,expires INTEGER);
-CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY,uid INTEGER REFERENCES account,amount INTEGER,label TEXT,stamp INTEGER,operation TEXT,UNIQUE(uid,operation));
-CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,sender INTEGER REFERENCES account,recipient INTEGER REFERENCES account,body TEXT,stamp INTEGER,seen INTEGER DEFAULT 0);
-CREATE INDEX IF NOT EXISTS inbox ON messages(recipient,sender,id);
-CREATE TABLE IF NOT EXISTS friends(sender INTEGER REFERENCES account,recipient INTEGER REFERENCES account,PRIMARY KEY(sender,recipient));
-CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY,uid INTEGER REFERENCES account,body TEXT,stamp INTEGER,seen INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY,body TEXT);`);
-const one = (q, ...args) => db.prepare(q).get(...args),
-  all = (q, ...args) => db.prepare(q).all(...args),
-  run = (q, ...args) => db.prepare(q).run(...args);
-function tx(f) {
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    const v = f();
-    db.exec("COMMIT");
-    return v;
-  } catch (e) {
-    db.exec("ROLLBACK");
-    throw e;
-  }
-}
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 const eq = (a, b) =>
   timingSafeEqual(Buffer.from(hash(a)), Buffer.from(hash(b)));
@@ -93,9 +54,9 @@ const clean = (s, max, min = 1) => {
 };
 const pwd = async (s, salt) =>
   (await promisify(scrypt)(s, salt, 64)).toString("hex");
-function credit(uid, amount, label, operation) {
-  run(
-    "INSERT INTO ledger(uid,amount,label,stamp,operation) VALUES(?,?,?,?,?)",
+async function credit(uid, amount, label, operation) {
+  await run(
+    "INSERT INTO orbita.ledger(uid,amount,label,stamp,operation) VALUES(?,?,?,?,?)",
     uid,
     amount,
     label,
@@ -103,29 +64,40 @@ function credit(uid, amount, label, operation) {
     operation,
   );
   check(
-    run(
-      "UPDATE account SET balance=balance+? WHERE id=? AND balance+?>=0",
-      amount,
-      uid,
-      amount,
+    (
+      await run(
+        "UPDATE orbita.account SET balance=balance+? WHERE id=? AND balance+?>=0",
+        amount,
+        uid,
+        amount,
+      )
     ).changes,
     "Недостаточно OC",
   );
 }
-const alert = (id, body) =>
-  run("INSERT INTO alerts(uid,body,stamp) VALUES(?,?,?)", id, body, Date.now());
+const alert = async (id, body) =>
+  await run(
+    "INSERT INTO orbita.alerts(uid,body,stamp) VALUES(?,?,?)",
+    id,
+    body,
+    Date.now(),
+  );
 const rooms = new Map(
-  all("SELECT body FROM games").map((x) => {
+  (await all("SELECT body FROM orbita.games")).map((x) => {
     const r = JSON.parse(x.body);
     return [r.id, r];
   }),
 );
-const save = (r) => {
-  run("INSERT OR REPLACE INTO games VALUES(?,?)", r.id, JSON.stringify(r));
+const save = async (r) => {
+  await run(
+    "INSERT INTO orbita.games VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body",
+    r.id,
+    JSON.stringify(r),
+  );
   rooms.set(r.id, r);
 };
-const drop = (r) => {
-  run("DELETE FROM games WHERE id=?", r.id);
+const drop = async (r) => {
+  await run("DELETE FROM orbita.games WHERE id=?", r.id);
   rooms.delete(r.id);
 };
 const app = express();
@@ -142,9 +114,14 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.json({ limit: "12kb" }));
-app.get("/health", (_, res) =>
-  res.json({ ok: one("SELECT 1 ok").ok === 1, release: "rooms-1" }),
-);
+app.get("/health", async (_, res) => {
+  try {
+    await one("SELECT 1");
+    res.json({ ok: true, database, release: "supabase-1" });
+  } catch {
+    res.status(503).json({ ok: false });
+  }
+});
 app.use("/api", (_, res, next) => {
   res.set("Cache-Control", "no-store");
   if (process.env.MAINTENANCE === "1")
@@ -196,7 +173,7 @@ app.post(
           "VK: проверьте параметры запуска и доступ",
         );
         key = "vk:" + user;
-        a = one("SELECT * FROM account WHERE login=?", key);
+        a = await one("SELECT * FROM orbita.account WHERE login=?", key);
         if (!a && req.body.lookup === true) return res.json({ first: true });
       } else {
         check(INVITE_CODE && ["register", "login"].includes(mode));
@@ -211,7 +188,7 @@ app.post(
             password.length <= 128,
           "Пароль от 10 до 128 символов",
         );
-        a = one("SELECT * FROM account WHERE login=?", key);
+        a = await one("SELECT * FROM orbita.account WHERE login=?", key);
         if (mode === "login") {
           const candidate = await pwd(password, a?.salt || secret());
           check(a && eq(a.hash, candidate), "Неверный логин или пароль");
@@ -229,27 +206,29 @@ app.post(
           adult === true && ["m", "f"].includes(gender),
           "Подтвердите возраст 18+ и выберите сторону",
         );
-        const id = tx(() => {
-          const uid = Number(
-            run(
-              "INSERT INTO account(login,hash,salt,name,gender,created) VALUES(?,?,?,?,?,?)",
-              key,
-              h,
-              salt,
-              clean(name, 24),
-              gender,
-              Date.now(),
-            ).lastInsertRowid,
-          );
-          credit(uid, 1000, "Регистрация", "initial");
-          return uid;
-        });
+        const id = await serial(() =>
+          tx(async () => {
+            const uid = (
+              await one(
+                "INSERT INTO orbita.account(login,hash,salt,name,gender,created) VALUES(?,?,?,?,?,?) RETURNING id",
+                key,
+                h,
+                salt,
+                clean(name, 24),
+                gender,
+                Date.now(),
+              )
+            ).id;
+            await credit(uid, 1000, "Регистрация", "initial");
+            return uid;
+          }),
+        );
         a = { id };
       }
       const token = secret();
-      run("DELETE FROM sessions WHERE expires<=?", Date.now());
-      run(
-        "INSERT INTO sessions VALUES(?,?,?)",
+      await run("DELETE FROM orbita.sessions WHERE expires<=?", Date.now());
+      await run(
+        "INSERT INTO orbita.sessions VALUES(?,?,?)",
         hash(token),
         a.id,
         Date.now() + 7 * 86400000,
@@ -271,18 +250,17 @@ const io = new Server(server, {
 });
 const clients = () => [...io.sockets.sockets.values()];
 const online = () => new Set(clients().map((c) => c.data.uid));
-const people = () =>
+const people = async () =>
   Object.fromEntries(
-    all("SELECT id,name,gender,city,bio,created FROM account").map((a) => [
-      a.id,
-      a,
-    ]),
+    (
+      await all("SELECT id,name,gender,city,bio,created FROM orbita.account")
+    ).map((a) => [a.id, a]),
   );
-const lobby = directory({
+const lobby = await directory({
   rooms,
-  db,
+
   one,
-  run,
+  all,
   save,
   drop,
   people,
@@ -291,74 +269,111 @@ const lobby = directory({
   alert,
 });
 const roomOf = lobby.current;
-function snapshot(c, users, present) {
+const personalQueries = {
+  me: "SELECT id,balance,day,streak FROM orbita.account WHERE id=?",
+  friends: "SELECT * FROM orbita.friends WHERE sender=? OR recipient=?",
+  messages:
+    "SELECT * FROM (SELECT * FROM orbita.messages WHERE recipient IS NULL ORDER BY id DESC LIMIT 50) general UNION ALL SELECT * FROM (SELECT * FROM orbita.messages WHERE (sender=? AND recipient IS NOT NULL) OR recipient=? ORDER BY id DESC LIMIT 200) personal ORDER BY id",
+  alerts: "SELECT * FROM orbita.alerts WHERE uid=? ORDER BY id DESC LIMIT 100",
+  ledger:
+    "SELECT label,amount,stamp FROM orbita.ledger WHERE uid=? ORDER BY id DESC LIMIT 50",
+};
+// One database round trip per connected account over the Supabase pooler.
+const bundle =
+  "SELECT " +
+  Object.entries(personalQueries)
+    .map(
+      ([key, q]) => "ARRAY(SELECT row_to_json(t) FROM (" + q + ") t) AS " + key,
+    )
+    .join(",");
+async function personal(id) {
+  if (database === "postgresql") {
+    const row = await one(bundle, id, id, id, id, id, id, id);
+    return { ...row, me: row.me[0] };
+  }
+  const { me, friends, messages, alerts, ledger } = personalQueries;
+  return {
+    me: await one(me, id),
+    friends: await all(friends, id, id),
+    messages: await all(messages, id, id),
+    alerts: await all(alerts, id),
+    ledger: await all(ledger, id),
+  };
+}
+function snapshot(c, users, present, top, details) {
   const id = c.data.uid,
-    r = roomOf(id);
-  const me = one("SELECT id,balance,day,streak FROM account WHERE id=?", id);
-  const friends = all(
-    "SELECT * FROM friends WHERE sender=? OR recipient=?",
-    id,
-    id,
-  );
-  const top = all(
-    "SELECT a.id,count(*) AS total FROM account a JOIN friends f ON f.sender=a.id JOIN friends t ON f.recipient=t.sender AND t.recipient=f.sender GROUP BY a.id ORDER BY total DESC,a.id LIMIT 20",
-  );
-  const messages = all(
-    "SELECT * FROM (SELECT * FROM messages WHERE recipient IS NULL ORDER BY id DESC LIMIT 50) UNION ALL SELECT * FROM (SELECT * FROM messages WHERE (sender=? AND recipient IS NOT NULL) OR recipient=? ORDER BY id DESC LIMIT 200) ORDER BY id",
-    id,
-    id,
-  );
+    r = roomOf(id),
+    { friends } = details;
   c.emit("state", {
     now: Date.now(),
-    me,
     users,
     present: [...present],
-    messages,
-    friends,
     top,
-    alerts: all(
-      "SELECT * FROM alerts WHERE uid=? ORDER BY id DESC LIMIT 100",
-      id,
-    ),
-    ledger: all(
-      "SELECT label,amount,stamp FROM ledger WHERE uid=? ORDER BY id DESC LIMIT 50",
-      id,
-    ),
+    ...details,
     rewards,
     room: r ? lobby.room(r, id, users) : null,
-    rooms: lobby.list(id, users),
+    rooms: lobby.list(id, users, friends),
     waiting: [...rooms.values()]
       .filter((x) => x.phase === "wait" && !x.meta.owner)
       .map((x) => ({ kind: x.kind, count: x.players.length })),
   });
 }
-let queued = false;
+let queued = false,
+  dirty = false;
 function broadcast() {
-  if (queued) return;
+  if (queued) {
+    dirty = true;
+    return;
+  }
   queued = true;
-  setTimeout(() => {
-    queued = false;
-    const users = people(),
-      present = online();
-    for (const c of clients()) snapshot(c, users, present);
+  setTimeout(async () => {
+    try {
+      await serial(async () => {
+        dirty = false;
+        const sockets = clients(),
+          present = online();
+        if (!sockets.length) return;
+        const [users, top, pairs] = await Promise.all([
+          people(),
+          all(
+            "SELECT a.id,count(*) AS total FROM orbita.account a JOIN orbita.friends f ON f.sender=a.id JOIN orbita.friends t ON f.recipient=t.sender AND t.recipient=f.sender GROUP BY a.id ORDER BY total DESC,a.id LIMIT 20",
+          ),
+          Promise.all([...present].map(async (id) => [id, await personal(id)])),
+        ]);
+        const states = new Map(pairs);
+        for (const c of sockets)
+          if (c.connected)
+            snapshot(c, users, present, top, states.get(c.data.uid));
+      });
+    } catch {
+      console.error("Snapshot unavailable");
+      setTimeout(broadcast, 1500).unref();
+    } finally {
+      queued = false;
+      if (dirty) broadcast();
+    }
   }, 35);
 }
-io.use((c, next) => {
-  const token = c.handshake.auth?.token;
-  const session =
-    typeof token === "string" &&
-    one(
-      "SELECT * FROM sessions WHERE token=? AND expires>?",
-      hash(token),
-      Date.now(),
-    );
-  if (!session) return next(Error("SESSION"));
-  c.data = session;
-  next();
+io.use(async (c, next) => {
+  try {
+    const token = c.handshake.auth?.token;
+    const session =
+      typeof token === "string" &&
+      (await one(
+        "SELECT * FROM orbita.sessions WHERE token=? AND expires>?",
+        hash(token),
+        Date.now(),
+      ));
+    if (!session) return next(Error("SESSION"));
+    c.data = session;
+    next();
+  } catch {
+    next(Error("DATABASE"));
+  }
 });
 const offline = new Map();
 const exitRoom = lobby.exit;
-function command(c, b) {
+async function command(c, b) {
   const id = c.data.uid,
     r = roomOf(id),
     now = Date.now(),
@@ -371,18 +386,20 @@ function command(c, b) {
     check(
       Number.isSafeInteger(other) &&
         other !== id &&
-        one("SELECT id FROM account WHERE id=?", other),
+        (await one("SELECT id FROM orbita.account WHERE id=?", other)),
     );
-  const sender = one("SELECT * FROM account WHERE id=?", id);
+  const sender = ["claim", "friend", "gift"].includes(b.type)
+    ? await one("SELECT name,day,streak FROM orbita.account WHERE id=?", id)
+    : null;
   switch (b.type) {
     case "logout":
-      run("DELETE FROM sessions WHERE token=?", c.data.token);
+      await run("DELETE FROM orbita.sessions WHERE token=?", c.data.token);
       for (const x of clients())
         if (x.data.token === c.data.token) x.disconnect();
       return;
     case "profile":
-      run(
-        "UPDATE account SET name=?,city=?,bio=? WHERE id=?",
+      await run(
+        "UPDATE orbita.account SET name=?,city=?,bio=? WHERE id=?",
         clean(b.name, 24),
         clean(b.city, 48, 0),
         clean(b.bio, 300, 0),
@@ -390,12 +407,17 @@ function command(c, b) {
       );
       break;
     case "claim":
-      tx(() => {
+      await tx(async () => {
         const d = day();
         check(sender.day < d, "Бонус уже получен");
         const i = sender.day === d - 1 ? sender.streak % 7 : 0;
-        credit(id, rewards[i], "Ежедневный бонус", "daily:" + d);
-        run("UPDATE account SET day=?,streak=? WHERE id=?", d, i + 1, id);
+        await credit(id, rewards[i], "Ежедневный бонус", "daily:" + d);
+        await run(
+          "UPDATE orbita.account SET day=?,streak=? WHERE id=?",
+          d,
+          i + 1,
+          id,
+        );
       });
       break;
     case "gift": {
@@ -412,16 +434,16 @@ function command(c, b) {
           (["day", "tie"].includes(r.phase) && alivePair(r, id, other)),
         "Подарки сейчас недоступны",
       );
-      tx(() => {
-        credit(
+      await tx(async () => {
+        await credit(
           id,
           -prices[b.item],
           gifts[b.item] + " → " + other,
           "gift:" + b.key,
         );
-        alert(other, sender.name + " · " + gifts[b.item]);
-        run(
-          "INSERT INTO messages(sender,recipient,body,stamp) VALUES(?,?,?,?)",
+        await alert(other, sender.name + " · " + gifts[b.item]);
+        await run(
+          "INSERT INTO orbita.messages(sender,recipient,body,stamp) VALUES(?,?,?,?)",
           id,
           other,
           gifts[b.item],
@@ -431,8 +453,8 @@ function command(c, b) {
       break;
     }
     case "message":
-      run(
-        "INSERT INTO messages(sender,recipient,body,stamp) VALUES(?,?,?,?)",
+      await run(
+        "INSERT INTO orbita.messages(sender,recipient,body,stamp) VALUES(?,?,?,?)",
         id,
         other ?? null,
         clean(b.body, 500),
@@ -440,27 +462,35 @@ function command(c, b) {
       );
       break;
     case "read":
-      run(
-        "UPDATE messages SET seen=1 WHERE recipient=? AND sender=?",
+      await run(
+        "UPDATE orbita.messages SET seen=1 WHERE recipient=? AND sender=?",
         id,
         other,
       );
       break;
     case "seen":
-      run(
-        "UPDATE alerts SET seen=1 WHERE uid=? AND (?=0 OR id=?)",
+      await run(
+        "UPDATE orbita.alerts SET seen=1 WHERE uid=? AND (?=0 OR id=?)",
         id,
         b.id,
         b.id,
       );
       break;
     case "friend":
-      if (run("INSERT OR IGNORE INTO friends VALUES(?,?)", id, other).changes)
-        alert(other, sender.name + " · добавил(а) вас в друзья");
+      if (
+        (
+          await run(
+            "INSERT INTO orbita.friends VALUES(?,?) ON CONFLICT DO NOTHING",
+            id,
+            other,
+          )
+        ).changes
+      )
+        await alert(other, sender.name + " · добавил(а) вас в друзья");
       break;
     case "remove":
-      run(
-        "DELETE FROM friends WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?)",
+      await run(
+        "DELETE FROM orbita.friends WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?)",
         id,
         other,
         other,
@@ -476,16 +506,16 @@ function command(c, b) {
     case "invite":
     case "ban":
     case "sit":
-      lobby.handle(id, b, now);
+      await lobby.handle(id, b, now);
       break;
     case "leave":
       check(r);
-      exitRoom(r, id, now);
+      await exitRoom(r, id, now);
       break;
     case "play":
       check(r && !r.spectators.includes(id));
-      play(r, id, b, now, people());
-      save(r);
+      play(r, id, b, now, await people());
+      await save(r);
       break;
     case "room": {
       check(
@@ -499,13 +529,12 @@ function command(c, b) {
         stamp: now,
       });
       r.log = r.log.slice(-120);
-      save(r);
+      await save(r);
       break;
     }
     default:
       check(false);
   }
-  broadcast();
 }
 function alivePair(r, a, b) {
   return [a, b].every((x) => r.players.includes(x) && !r.dead.includes(x));
@@ -514,14 +543,15 @@ io.on("connection", (c) => {
   offline.delete(c.data.uid);
   let window = 0,
     count = 0;
-  c.on("command", (b, ack) => {
+  c.on("command", async (b, ack) => {
     try {
       if (Date.now() > window) {
         window = Date.now() + 5000;
         count = 0;
       }
       check(++count <= 30, "Слишком много действий");
-      command(c, b);
+      await serial(() => transaction(() => command(c, b)));
+      broadcast();
       if (typeof ack === "function") ack({ ok: true });
     } catch (e) {
       if (typeof ack === "function")
@@ -539,7 +569,29 @@ io.on("connection", (c) => {
   broadcast();
 });
 let prior = day();
-setInterval(() => {
+async function transaction(f) {
+  const before = structuredClone(rooms);
+  try {
+    return await tx(f);
+  } catch (e) {
+    rooms.clear();
+    for (const [id, r] of before) rooms.set(id, r);
+    throw e;
+  }
+}
+let ticking = false;
+setInterval(async () => {
+  if (ticking) return;
+  ticking = true;
+  try {
+    await serial(tick);
+  } catch {
+    console.error("Game clock storage failure");
+  } finally {
+    ticking = false;
+  }
+}, 200).unref();
+async function tick() {
   const now = Date.now(),
     present = online();
   if (prior !== day()) {
@@ -547,54 +599,72 @@ setInterval(() => {
     broadcast();
   }
   for (const c of clients()) if (c.data.expires <= now) c.disconnect();
-  for (const r of [...rooms.values()]) {
-    if (
-      r.meta.until &&
-      now >= r.meta.until &&
-      (r.kind === "bottle"
-        ? ["wait", "ready", "end"]
-        : ["wait", "end"]
-      ).includes(r.phase)
-    ) {
-      drop(r);
-      broadcast();
-      continue;
-    }
+  const due = [...rooms.values()].filter((r) => {
+    let changed =
+      !!(r.until && now >= r.until) ||
+      !!(
+        r.meta.until &&
+        now >= r.meta.until &&
+        ["wait", "ready", "end"].includes(r.phase)
+      );
     for (const id of [...r.players, ...r.spectators])
       if (!present.has(id) && !r.left.includes(id)) {
         if (!offline.has(id)) offline.set(id, now);
-        if (now - offline.get(id) > 60000) {
-          exitRoom(r, id, now);
-          broadcast();
-        }
+        if (now - offline.get(id) > 60000) changed = true;
       }
-    if (rooms.get(r.id) !== r || !r.until || now < r.until) continue;
-    if (r.phase === "end") {
-      if (r.kind !== "arrows") {
-        lobby.reset(r, now);
+    return changed;
+  });
+  if (!due.length) return;
+  await transaction(async () => {
+    for (const r of due) {
+      if (
+        r.meta.until &&
+        now >= r.meta.until &&
+        (r.kind === "bottle"
+          ? ["wait", "ready", "end"]
+          : ["wait", "end"]
+        ).includes(r.phase)
+      ) {
+        await drop(r);
         broadcast();
         continue;
       }
-      drop(r);
-      if (r.kind === "arrows") {
-        const u = people(),
-          next = { ...create(r.kind, now), meta: r.meta, spectators: [] };
-        for (const id of r.players)
-          if (
-            !r.left.includes(id) &&
-            present.has(id) &&
-            (r.kind === "mafia" || !r.dead.includes(id))
-          )
-            join(next, id, u, now);
-        if (next.players.length) save(next);
+      for (const id of [...r.players, ...r.spectators])
+        if (!present.has(id) && !r.left.includes(id)) {
+          if (!offline.has(id)) offline.set(id, now);
+          if (now - offline.get(id) > 60000) {
+            await exitRoom(r, id, now);
+            broadcast();
+          }
+        }
+      if (rooms.get(r.id) !== r || !r.until || now < r.until) continue;
+      if (r.phase === "end") {
+        if (r.kind !== "arrows") {
+          await lobby.reset(r, now);
+          broadcast();
+          continue;
+        }
+        await drop(r);
+        if (r.kind === "arrows") {
+          const u = await people(),
+            next = { ...create(r.kind, now), meta: r.meta, spectators: [] };
+          for (const id of r.players)
+            if (
+              !r.left.includes(id) &&
+              present.has(id) &&
+              (r.kind === "mafia" || !r.dead.includes(id))
+            )
+              join(next, id, u, now);
+          if (next.players.length) await save(next);
+        }
+      } else {
+        progress(r, now, await people());
+        await save(r);
       }
-    } else {
-      progress(r, now, people());
-      save(r);
+      broadcast();
     }
-    broadcast();
-  }
-}, 200).unref();
+  });
+}
 server.listen(Number(PORT), HOST, () =>
   console.log("ORBITA listening on " + HOST + ":" + server.address().port),
 );

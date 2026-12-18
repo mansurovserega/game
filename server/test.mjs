@@ -1,3 +1,26 @@
+import pg from "pg";
+const testURL = process.env.TEST_POSTGRES_URL || "";
+if (testURL) {
+  const url = new URL(testURL);
+  assert(
+    ["localhost", "127.0.0.1"].includes(url.hostname) &&
+      /^\/orbita_test_\w+$/.test(url.pathname) &&
+      !url.search,
+    "Use an empty local orbita_test_* database",
+  );
+  const client = new pg.Client({ connectionString: testURL });
+  await client.connect();
+  try {
+    assert.equal(
+      (await client.query("SELECT to_regnamespace('orbita') AS existing"))
+        .rows[0].existing,
+      null,
+      "Expected empty test DB",
+    );
+  } finally {
+    await client.end();
+  }
+}
 import { DatabaseSync } from "node:sqlite";
 import { strict as assert } from "node:assert";
 import { spawn } from "node:child_process";
@@ -16,6 +39,7 @@ async function start() {
   server = spawn(process.execPath, ["server/index.mjs"], {
     env: {
       ...process.env,
+      DATABASE_URL: testURL,
       PORT: "0",
       HOST: "127.0.0.1",
       INVITE_CODE: invite,
@@ -191,36 +215,65 @@ try {
   await wait(() => a.s.room?.phase === "count");
   assert.equal(Object.keys(a.s.room.roles).length, 0);
   await stop();
-  const db = new DatabaseSync(root + "/orbita.sqlite");
-  try {
-    assert.throws(
-      () => db.exec("UPDATE account SET id=999 WHERE id=2"),
-      /permanent/,
-    );
-    assert.throws(
-      () => db.exec("UPDATE account SET rowid=999 WHERE id=2"),
-      /permanent/,
-    );
-    assert.throws(
-      () => db.exec("DELETE FROM account WHERE id=2"),
-      /cannot be deleted/,
-    );
-    assert.throws(
-      () =>
-        db.exec(
-          "INSERT OR REPLACE INTO account(id,login,name,gender) VALUES(2,'other','other','m')",
+  if (testURL) {
+    const db = new pg.Client({ connectionString: testURL });
+    await db.connect();
+    try {
+      await assert.rejects(
+        db.query("UPDATE orbita.account SET id=999 WHERE id=2"),
+        /permanent/,
+      );
+      await assert.rejects(
+        db.query("DELETE FROM orbita.account WHERE id=2"),
+        /cannot be deleted/,
+      );
+      await assert.rejects(
+        db.query(
+          "INSERT INTO orbita.account(id,login,name,gender) VALUES(999,'other','other','m')",
         ),
-      /already exists/,
-    );
-    assert.throws(
-      () =>
-        db.exec(
-          "INSERT INTO account(id,login,name,gender) VALUES(999,'other','other','m')",
+        /next account ID/,
+      );
+      await assert.rejects(
+        db.query(
+          "INSERT INTO orbita.account(login,name,gender) SELECT login,name,gender FROM orbita.account WHERE id=1",
         ),
-      /next account ID/,
-    );
-  } finally {
-    db.close();
+        /duplicate key/,
+      );
+    } finally {
+      await db.end();
+    }
+  } else {
+    const db = new DatabaseSync(root + "/orbita.sqlite");
+    try {
+      assert.throws(
+        () => db.exec("UPDATE account SET id=999 WHERE id=2"),
+        /permanent/,
+      );
+      assert.throws(
+        () => db.exec("UPDATE account SET rowid=999 WHERE id=2"),
+        /permanent/,
+      );
+      assert.throws(
+        () => db.exec("DELETE FROM account WHERE id=2"),
+        /cannot be deleted/,
+      );
+      assert.throws(
+        () =>
+          db.exec(
+            "INSERT OR REPLACE INTO account(id,login,name,gender) VALUES(2,'other','other','m')",
+          ),
+        /already exists/,
+      );
+      assert.throws(
+        () =>
+          db.exec(
+            "INSERT INTO account(id,login,name,gender) VALUES(999,'other','other','m')",
+          ),
+        /next account ID/,
+      );
+    } finally {
+      db.close();
+    }
   }
   await start();
   const restored = await connect(tokens[0]);

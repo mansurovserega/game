@@ -1,0 +1,24 @@
+PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
+CREATE TABLE IF NOT EXISTS account(id INTEGER PRIMARY KEY AUTOINCREMENT,login TEXT UNIQUE NOT NULL,hash TEXT,salt TEXT,name TEXT NOT NULL,gender TEXT NOT NULL,city TEXT DEFAULT '',bio TEXT DEFAULT '',created INTEGER,balance INTEGER NOT NULL DEFAULT 0 CHECK(balance>=0),day INTEGER DEFAULT 0,streak INTEGER DEFAULT 0);
+-- Registration numbers stay attached to their original identity.
+CREATE TRIGGER IF NOT EXISTS account_identity_fixed BEFORE UPDATE ON account
+WHEN NEW.id IS NOT OLD.id OR NEW.login IS NOT OLD.login
+BEGIN SELECT RAISE(ABORT,'account identity is permanent'); END;
+CREATE TRIGGER IF NOT EXISTS account_no_delete BEFORE DELETE ON account
+BEGIN SELECT RAISE(ABORT,'account ID cannot be deleted'); END;
+-- REPLACE can implicitly delete a row without firing DELETE triggers.
+CREATE TRIGGER IF NOT EXISTS account_no_replace BEFORE INSERT ON account
+WHEN EXISTS(SELECT 1 FROM account WHERE id=NEW.id OR login=NEW.login)
+BEGIN SELECT RAISE(ABORT,'account identity already exists'); END;
+CREATE TRIGGER IF NOT EXISTS account_sequence AFTER INSERT ON account
+WHEN NEW.id <> (SELECT MAX(id) FROM account)
+  OR NEW.id <> COALESCE((SELECT MAX(id) FROM account WHERE id < NEW.id),0)+1
+BEGIN SELECT RAISE(ABORT,'expected next account ID'); END;
+CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid INTEGER REFERENCES account,expires INTEGER);
+CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY,uid INTEGER REFERENCES account,amount INTEGER,label TEXT,stamp INTEGER,operation TEXT,UNIQUE(uid,operation));
+CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,sender INTEGER REFERENCES account,recipient INTEGER REFERENCES account,body TEXT,stamp INTEGER,seen INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS inbox ON messages(recipient,sender,id);
+CREATE TABLE IF NOT EXISTS friends(sender INTEGER REFERENCES account,recipient INTEGER REFERENCES account,PRIMARY KEY(sender,recipient));
+CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY,uid INTEGER REFERENCES account,body TEXT,stamp INTEGER,seen INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY,body TEXT);
+CREATE TABLE IF NOT EXISTS room_numbers(n INTEGER PRIMARY KEY AUTOINCREMENT);
