@@ -72,7 +72,7 @@ type Room = {
   canStart: boolean;
   acting: boolean;
   choices: number[];
-  channel: string;
+
   roles: Record<number, string>;
   votes: Record<number, number>;
   teamVotes?: Record<number, number>;
@@ -80,7 +80,7 @@ type Room = {
   draft?: number[];
   scores?: Record<number, number>;
   selected: Record<number, number[]>;
-  log: Message[];
+
   done: boolean;
   label?: string;
   note?: string;
@@ -88,6 +88,9 @@ type Room = {
   day: number;
 };
 export type State = {
+  topics: string[];
+  topic: number;
+  feed?: Message[];
   rooms: Meta[];
   top: { id: number; total: number }[];
   users: Record<number, User>;
@@ -596,20 +599,6 @@ function Table({
         {r.teamVotes && votes(r.teamVotes)}
         {votes(r.votes)}
       </section>
-      <h3>
-        {r.channel === "team"
-          ? "Чат мафии"
-          : r.channel === "dead"
-            ? "Чат выбывших"
-            : "Чат комнаты"}
-      </h3>
-      <Chat
-        key={r.channel}
-        enabled={!!r.channel}
-        users={users}
-        items={r.log}
-        send={(body) => cmd("room", { body })}
-      />
     </>
   );
 }
@@ -920,14 +909,7 @@ function World({
               now={now}
               cmd={cmd}
               back={() => setHall(null)}
-            >
-              <h3>Общий чат</h3>
-              <Chat
-                users={users}
-                items={messages.filter((m) => !m.recipient)}
-                send={(body) => cmd("message", { body })}
-              />
-            </Lobby>
+            />
           ) : (
             <>
               <h2>Игры онлайн</h2>
@@ -954,10 +936,31 @@ function World({
           )
         ) : page === 13 ? (
           <div className="public-chat">
+            <label className="topic-switch">
+              <MessageSquareText size={18} />
+              <select
+                aria-label="Переключить чат"
+                value={data.topic}
+                onChange={(e) =>
+                  cmd("topic", { topic: Number(e.target.value) })
+                }
+              >
+                {data.topics.map((title, index) => (
+                  <option key={title} value={index}>
+                    {title}
+                  </option>
+                ))}
+              </select>
+            </label>
             <Chat
+              key={data.topic}
               users={users}
-              items={messages.filter((m) => !m.recipient)}
-              send={(body) => cmd("message", { body })}
+              items={
+                data.topic
+                  ? (data.feed ?? [])
+                  : messages.filter((m) => !m.recipient)
+              }
+              send={(body) => cmd("message", { body, topic: data.topic })}
             />
           </div>
         ) : page === 2 ? (

@@ -462,9 +462,24 @@ try {
       .getByRole("button", { name: "Отправить", exact: true })
       .click();
     await pages[1].getByText("Онлайн работает").waitFor();
+    const switcher = chat.getByLabel("Переключить чат");
+    assert.equal(await switcher.locator("option").count(), 7);
+    await switcher.selectOption({ label: "Флирт" });
+    await chat.getByText("Здесь пока нет сообщений").waitFor();
+    await chat.locator(".talk input").fill("В другом канале");
+    await chat.locator(".talk input").press("Enter");
+    await chat.getByText("В другом канале").waitFor();
+    assert.equal(await pages[1].getByText("В другом канале").count(), 0);
+    await pages[1]
+      .getByLabel("Переключить чат")
+      .selectOption({ label: "Флирт" });
+    await pages[1].getByText("В другом канале").waitFor();
+    await switcher.selectOption({ label: "Общий" });
+    await chat.getByText("Онлайн работает").waitFor();
     for (const p of pages) {
       await p.getByText("Играть", { exact: true }).click();
       await p.getByText("Бутылочка", { exact: true }).click();
+      assert.equal(await p.locator(".talk").count(), 0);
       await p.getByText("Быстрая игра").click();
     }
     await Promise.all(

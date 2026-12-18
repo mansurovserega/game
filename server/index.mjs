@@ -12,15 +12,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 
-import {
-  create,
-  join,
-  play,
-  leave,
-  progress,
-  view,
-  channel,
-} from "./games.mjs";
+import { create, join, play, leave, progress, view } from "./games.mjs";
 import { gifts, prices } from "../gifts.ts";
 const {
   PORT = "3000",
@@ -109,7 +101,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "vk-onetap-1" });
+    res.json({ ok: true, database, release: "chats-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -244,6 +236,15 @@ const lobby = await directory({
   alert,
 });
 const roomOf = lobby.current;
+const topics = [
+  "Общий",
+  "Знакомства",
+  "Новички",
+  "Флирт",
+  "Бутылочка",
+  "Мафия",
+  "Стелы",
+];
 const personalQueries = {
   me: "SELECT id,balance,day,streak,birthday,tutorial FROM orbita.account LEFT JOIN orbita.onboarding ON uid=id WHERE id=?",
   friends: "SELECT * FROM orbita.friends WHERE sender=? OR recipient=?",
@@ -275,7 +276,7 @@ async function personal(id) {
     ledger: await all(ledger, id),
   };
 }
-function snapshot(c, users, present, top, details) {
+function snapshot(c, users, present, top, details, feeds) {
   const id = c.data.uid,
     r = roomOf(id),
     { friends } = details;
@@ -285,6 +286,9 @@ function snapshot(c, users, present, top, details) {
     present: [...present],
     top,
     ...details,
+    topics,
+    topic: c.data.topic,
+    feed: feeds.get(c.data.topic),
     rewards,
     room: r ? lobby.room(r, id, users) : null,
     rooms: lobby.list(id, users, friends),
@@ -308,17 +312,32 @@ function broadcast() {
         const sockets = clients(),
           present = online();
         if (!sockets.length) return;
-        const [users, top, pairs] = await Promise.all([
+        const active = [...new Set(sockets.map((c) => c.data.topic))].filter(
+          Boolean,
+        );
+        const [users, top, pairs, channels] = await Promise.all([
           people(),
           all(
             "SELECT a.id,count(*) AS total FROM orbita.account a JOIN orbita.friends f ON f.sender=a.id JOIN orbita.friends t ON f.recipient=t.sender AND t.recipient=f.sender GROUP BY a.id ORDER BY total DESC,a.id LIMIT 20",
           ),
           Promise.all([...present].map(async (id) => [id, await personal(id)])),
+          Promise.all(
+            active.map(async (topic) => [
+              topic,
+              (
+                await all(
+                  "SELECT id,sender,body,stamp FROM orbita.topic_messages WHERE topic=? ORDER BY id DESC LIMIT 50",
+                  topic,
+                )
+              ).reverse(),
+            ]),
+          ),
         ]);
-        const states = new Map(pairs);
+        const states = new Map(pairs),
+          feeds = new Map(channels);
         for (const c of sockets)
           if (c.connected)
-            snapshot(c, users, present, top, states.get(c.data.uid));
+            snapshot(c, users, present, top, states.get(c.data.uid), feeds);
       });
     } catch {
       console.error("Snapshot unavailable");
@@ -430,7 +449,29 @@ async function command(c, b) {
       });
       break;
     }
+    case "topic":
+      check(
+        Number.isInteger(b.topic) && b.topic >= 0 && b.topic < topics.length,
+      );
+      c.data.topic = b.topic;
+      break;
     case "message":
+      if (other == null) {
+        check(
+          (b.topic ?? 0) === c.data.topic,
+          "Чат изменился. Повторите отправку.",
+        );
+        if (c.data.topic) {
+          await run(
+            "INSERT INTO orbita.topic_messages(topic,sender,body,stamp) VALUES(?,?,?,?)",
+            c.data.topic,
+            id,
+            clean(b.body, 500),
+            now,
+          );
+          break;
+        }
+      }
       await run(
         "INSERT INTO orbita.messages(sender,recipient,body,stamp) VALUES(?,?,?,?)",
         id,
@@ -504,21 +545,6 @@ async function command(c, b) {
       play(r, id, b, now, await people());
       await save(r);
       break;
-    case "room": {
-      check(
-        r && (r.spectators.includes(id) || channel(r, id)),
-        "Сейчас чат закрыт",
-      );
-      r.log.push({
-        sender: id,
-        body: clean(b.body, 300),
-        channel: r.spectators.includes(id) ? "spectator" : channel(r, id),
-        stamp: now,
-      });
-      r.log = r.log.slice(-120);
-      await save(r);
-      break;
-    }
     default:
       check(false);
   }
@@ -527,6 +553,7 @@ function alivePair(r, a, b) {
   return [a, b].every((x) => r.players.includes(x) && !r.dead.includes(x));
 }
 io.on("connection", (c) => {
+  c.data.topic = 0;
   offline.delete(c.data.uid);
   let window = 0,
     count = 0;

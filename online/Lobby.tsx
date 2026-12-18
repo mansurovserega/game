@@ -204,9 +204,9 @@ function Rental({
 export function Lobby({
   kind,
   back,
-  children,
+
   ...props
-}: Props & { kind: Game; back: () => void; children: React.ReactNode }) {
+}: Props & { kind: Game; back: () => void }) {
   const { data, cmd, now } = props,
     bottle = kind === "bottle";
   const [tab, T] = useState("main"),
@@ -263,7 +263,6 @@ export function Lobby({
               <img src={masks} />
             )}
           </div>
-          {!bottle && children}
           <div className="lobby-links">
             <button onClick={() => directory(bottle ? "public" : "all")}>
               <Users />
@@ -283,7 +282,6 @@ export function Lobby({
               <ChevronRight />
             </button>
           </div>
-          {bottle && children}
         </>
       ) : tab === "rent" ? (
         <Rental kind={kind} {...props} done={() => show("main")} />

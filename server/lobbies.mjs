@@ -157,13 +157,9 @@ export async function directory({
   function room(r, id, u) {
     const watching = r.spectators.includes(id);
     const data = view(r, id, u);
-    if (watching) {
-      data.channel = "spectator";
-      data.log = r.log
-        .filter((m) => ["room", "spectator"].includes(m.channel))
-        .slice(-40);
-      data.canStart = false;
-    }
+    delete data.channel;
+    delete data.log;
+    if (watching) data.canStart = false;
     return { ...data, watching, meta: info(r, id, u) };
   }
   async function reset(r, now) {

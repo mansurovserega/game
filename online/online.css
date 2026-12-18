@@ -409,3 +409,32 @@ nav.oc-nav .play-tab svg {
   flex-shrink: 0;
   justify-content: center;
 }
+
+.public-chat .talk {
+  flex: 1;
+  height: auto;
+}
+.topic-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 5px 12px;
+  padding: 0 12px;
+  color: #decaff;
+  background: linear-gradient(105deg, #392359, #211936);
+  border: 1px solid #9969cb66;
+  border-radius: 14px;
+}
+.topic-switch select {
+  flex: 1;
+  min-width: 0;
+  color: white;
+  font-weight: 700;
+  background: transparent;
+  padding: 10px 0;
+  cursor: pointer;
+  color-scheme: dark;
+}
+.topic-switch option {
+  background: #211936;
+}
