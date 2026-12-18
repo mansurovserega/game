@@ -341,6 +341,11 @@ try {
     await splash.locator("#launch").waitFor({ state: "detached" });
     assert(await splash.evaluate(() => performance.now() >= 1500));
     await splash.setViewportSize({ width: 375, height: 568 });
+    await splash.waitForFunction(
+      () =>
+        document.querySelector(".oc-nav").getBoundingClientRect().bottom ===
+        innerHeight,
+    );
     const positions = await splash.evaluate(async () => {
       const main = document.querySelector("main");
       const measure = () =>
@@ -357,7 +362,19 @@ try {
     });
     assert.deepEqual(positions[0].slice(0, 3), positions[1].slice(0, 3));
     assert(positions[0][3] > positions[1][3]);
-    await splash.getByText("Играть", { exact: true }).click();
+    const panels = () =>
+      splash
+        .locator(".oc-head,.oc-account,.oc-nav")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => node.getBoundingClientRect().top),
+        );
+    const fixed = await panels();
+    assert.equal(fixed.length, 3);
+    for (const title of ["Друзья", "Профиль", "Чат", "Играть"]) {
+      await splash.locator(".oc-nav").getByText(title, { exact: true }).click();
+      await splash.locator("main").evaluate((node) => (node.scrollTop = 300));
+      assert.deepEqual(await panels(), fixed);
+    }
     assert.equal(await splash.locator("#launch").count(), 0);
     await splash.reload();
     await splash.locator("main .oc-home").waitFor();

@@ -1,5 +1,17 @@
 import { version } from "../package.json";
 
+// iOS WebViews may ignore viewport scale limits during a pinch.
+document.addEventListener("gesturestart", (event) => event.preventDefault(), {
+  passive: false,
+});
+document.addEventListener(
+  "touchmove",
+  (event) => {
+    if (event.touches.length > 1 && event.cancelable) event.preventDefault();
+  },
+  { passive: false },
+);
+
 const screen = document.querySelector<HTMLElement>("#launch")!;
 const root = document.querySelector<HTMLElement>("#root")!;
 const loader = document.querySelector<HTMLElement>("#loader")!;

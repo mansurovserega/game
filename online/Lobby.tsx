@@ -217,7 +217,7 @@ export function Lobby({
   const show = (v: string) => {
     T(v);
     Q("");
-    window.scrollTo(0, 0);
+    document.querySelector("#root > main")?.scrollTo(0, 0);
   };
   const list = data.rooms
     .filter(

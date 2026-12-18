@@ -281,16 +281,28 @@ header.oc-head,
   margin-right: 8px;
 }
 
-/* Only the home feed scrolls. The two top rows keep their natural height. */
+html:has(.home-profile),
+body:has(.home-profile) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+@media (pointer: coarse) {
+  #root :is(input, select, textarea) {
+    font-size: 16px;
+  }
+}
 #root:has(> .home-profile) {
   position: fixed;
-  inset: 0;
+  inset: var(--app-top, 0) 0 auto;
+  height: var(--app-height, 100dvh);
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
 }
-#root:has(> .home-profile) > :is(header.oc-head, .home-profile, main) {
+#root:has(> .home-profile)
+  > :is(header.oc-head, .home-profile, main, nav.oc-nav) {
+  position: static;
   width: 100%;
   max-width: 710px;
   margin: 0 auto;
@@ -308,8 +320,11 @@ header.oc-head,
 body:has(.oc-head) {
   --nav-bottom: max(3px, calc(env(safe-area-inset-bottom, 0px) - 16px));
 }
+#root:has(> .home-profile) > nav.oc-nav {
+  grid-row: 4;
+}
 body:has(.oc-head) main {
-  padding-bottom: calc(62px + var(--nav-bottom));
+  padding-bottom: 12px;
 }
 nav.oc-nav {
   padding: 4px 6px var(--nav-bottom);
@@ -349,24 +364,6 @@ nav.oc-nav .play-tab svg {
   height: 23px;
 }
 
-#root:has(> main > .public-chat) {
-  position: fixed;
-  inset: var(--chat-top, 0) 0 auto;
-  height: var(--chat-height, 100dvh);
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-columns: minmax(0, 1fr);
-  overflow: hidden;
-}
-#root:has(.public-chat) > :is(header.oc-head, main, nav.oc-nav) {
-  position: static;
-  width: 100%;
-  max-width: 710px;
-  margin: 0 auto;
-}
-#root:has(.public-chat) > nav.oc-nav {
-  grid-row: 3;
-}
 #root:has(.public-chat) > main,
 .public-chat {
   display: flex;

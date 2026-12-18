@@ -654,12 +654,12 @@ function World({
   const unread = messages.filter((x) => x.recipient === id && !x.seen);
   useEffect(() => {
     const viewport = window.visualViewport;
-    if (page !== 13 || !viewport) return;
+    if (!viewport) return;
     const style = document.getElementById("root")!.style;
     const fit = () => {
       if (viewport.scale !== 1) return;
-      style.setProperty("--chat-height", viewport.height + "px");
-      style.setProperty("--chat-top", viewport.offsetTop + "px");
+      style.setProperty("--app-height", viewport.height + "px");
+      style.setProperty("--app-top", viewport.offsetTop + "px");
     };
     fit();
     viewport.addEventListener("resize", fit);
@@ -667,13 +667,13 @@ function World({
     return () => {
       viewport.removeEventListener("resize", fit);
       viewport.removeEventListener("scroll", fit);
-      style.removeProperty("--chat-height");
-      style.removeProperty("--chat-top");
+      style.removeProperty("--app-height");
+      style.removeProperty("--app-top");
     };
-  }, [page]);
+  }, []);
   const go = (p: number) => {
     P(p);
-    window.scrollTo(0, 0);
+    document.querySelector("#root > main")?.scrollTo(0, 0);
   };
   useEffect(() => {
     if (room) go(1);
@@ -765,24 +765,21 @@ function World({
           {badge(new Set(unread.map((x) => x.sender)).size)}
         </button>
       </header>
-      {page === 0 && (
-        <div className="oc-home home-profile">
-          {" "}
-          <div className="oc-account">
-            <button onClick={() => go(3)}>
-              {face(u, 46)}
-              <span>
-                {u.name}
-                <small>Добро пожаловать в Орбиту!</small>
-              </span>
-            </button>
-            <button onClick={() => go(4)}>
-              <img src={coin} alt="" />
-              {me.balance} OC
-            </button>
-          </div>
+      <div className="oc-home home-profile">
+        <div className="oc-account">
+          <button onClick={() => go(3)}>
+            {face(u, 46)}
+            <span>
+              {u.name}
+              <small>Добро пожаловать в Орбиту!</small>
+            </span>
+          </button>
+          <button onClick={() => go(4)}>
+            <img src={coin} alt="" />
+            {me.balance} OC
+          </button>
         </div>
-      )}
+      </div>
       <nav className="oc-nav">
         {nav.map(([n, label, Icon]) => (
           <button
@@ -796,7 +793,7 @@ function World({
           </button>
         ))}
       </nav>
-      <main key={page === 0 ? "home" : "other"}>
+      <main key={page}>
         {room && page !== 1 && (
           <button className="primary" onClick={() => go(1)}>
             Вернуться · {games[room.kind]}
