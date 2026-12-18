@@ -1,4 +1,4 @@
-@media (max-width: 880px) {
+@media screen {
   body:has(.oc-head) {
     background:
       radial-gradient(ellipse at 80% 15%, #28154452, transparent 62%), #100e1c;
@@ -650,7 +650,7 @@
   top: 17%;
   max-width: 95px;
 }
-@media (max-width: 880px) {
+@media screen {
   html:has(.oc-head) {
     scroll-padding-top: 65px;
     scroll-padding-bottom: 80px;

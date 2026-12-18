@@ -1,0 +1,1118 @@
+import { useState, useEffect, useRef, type FormEvent } from "react";
+import { createRoot } from "react-dom/client";
+import { io, type Socket } from "socket.io-client";
+import bridge from "@vkontakte/vk-bridge";
+import {
+  House,
+  Users,
+  Gamepad2,
+  UserRound,
+  Bell,
+  MessageSquareText,
+  ArrowLeft,
+  CalendarCheck,
+  ChevronRight,
+  Radio,
+  UserPlus,
+  ChartColumn,
+  Send,
+  Shield,
+  Gift,
+  MoonStar,
+  Sun,
+  Check,
+} from "lucide-react";
+import { createAvatar } from "@dicebear/core";
+import * as micah from "@dicebear/micah";
+import { gifts, prices } from "../gifts";
+import "@fontsource-variable/manrope";
+import "@fontsource-variable/unbounded";
+import "../style.css";
+import "../mobile.css";
+import "./online.css";
+import planet from "../orbit.svg";
+import box from "@lobehub/fluent-emoji-3d/assets/1f381.webp";
+import cup from "@lobehub/fluent-emoji-3d/assets/1f3c6.webp";
+import bottle from "@lobehub/fluent-emoji-3d/assets/1f37e.webp";
+import cupid from "@lobehub/fluent-emoji-3d/assets/1f498.webp";
+import masks from "@lobehub/fluent-emoji-3d/assets/1f3ad.webp";
+import coin from "@lobehub/fluent-emoji-3d/assets/1fa99.webp";
+const games = { bottle: "Бутылочка", arrows: "Стрелы", mafia: "Мафия" };
+type Kind = keyof typeof games;
+type User = {
+  id: number;
+  name: string;
+  gender: string;
+  city: string;
+  bio: string;
+  created: number;
+};
+type Message = {
+  sender: number;
+  recipient?: number;
+  stamp: number;
+  seen?: number;
+  body: string;
+};
+type Room = {
+  id: string;
+  phase: string;
+  nonce: string;
+  until: number;
+  kind: Kind;
+  players: number[];
+  dead: number[];
+  turn: number;
+  target: number;
+  canStart: boolean;
+  acting: boolean;
+  choices: number[];
+  channel: string;
+  roles: Record<number, string>;
+  votes: Record<number, number>;
+  teamVotes?: Record<number, number>;
+  pair: number[];
+  draft?: number[];
+  scores?: Record<number, number>;
+  selected: Record<number, number[]>;
+  log: Message[];
+  done: boolean;
+  label?: string;
+  note?: string;
+  news?: string;
+  day: number;
+};
+type State = {
+  top: { id: number; total: number }[];
+  users: Record<number, User>;
+  me: { id: number; balance: number; day: number; streak: number };
+  present: number[];
+  alerts: { id: number; seen: number; body: string; stamp: number }[];
+  ledger: { label: string; stamp: number; amount: number }[];
+  messages: Message[];
+  friends: { sender: number; recipient: number }[];
+  rewards: number[];
+  room: Room | null;
+  waiting: { kind: Kind; count: number }[];
+  now: number;
+};
+type Cmd = (
+  type: string,
+  payload?: Record<string, unknown>,
+) => Promise<boolean>;
+const params = location.search;
+const vk = new URLSearchParams(params).has("vk_app_id");
+if (vk) {
+  bridge.send("VKWebAppInit").catch(() => {});
+  history.replaceState(null, "", location.pathname);
+}
+const cached = new Map<string, string>();
+function face(u: User, n = 42) {
+  const seed = u.id + "-" + u.gender;
+  if (!cached.has(seed))
+    cached.set(
+      seed,
+      createAvatar(micah, {
+        seed,
+        backgroundColor: [u.gender === "f" ? "e8a9df" : "acaafe"],
+        ...(u.gender === "f"
+          ? { facialHairProbability: 0, hair: ["full", "pixie"] }
+          : {}),
+      }).toDataUri(),
+    );
+  return (
+    <img
+      className="avatar"
+      width={n}
+      height={n}
+      src={cached.get(seed)}
+      alt=""
+    />
+  );
+}
+const stamp = (t: number) =>
+  new Date(t).toLocaleString("ru-RU", {
+    timeZone: "Europe/Moscow",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+const day = (t: number) => Math.floor((t + 10800000) / 86400000);
+const badge = (n: number) =>
+  n > 0 ? <b className="oc-badge">{n > 99 ? "99+" : n}</b> : null;
+function Login({ enter }: { enter: (t: string) => void }) {
+  const [mode, M] = useState(vk ? "vk" : "login"),
+    [error, E] = useState(""),
+    [busy, B] = useState(false);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    B(true);
+    E("");
+    const body = {
+      ...Object.fromEntries(new FormData(e.currentTarget)),
+      mode,
+      adult: true,
+      launch: vk ? params : "",
+    };
+    try {
+      const resp = await fetch("/api/session", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const result = await resp.json();
+      if (!result.token) E(result.error);
+      else enter(result.token);
+    } catch {
+      E("Сервер не ответил. Проверьте подключение.");
+    } finally {
+      B(false);
+    }
+  }
+  return (
+    <div className="gate">
+      <section>
+        <img src={planet} width="94" />
+        <h1>ОРБИТА</h1>
+        <p>Закрытое тестирование · 18+</p>
+        <form onSubmit={submit}>
+          {!vk && (
+            <>
+              <label>
+                Логин
+                <input
+                  required
+                  name="login"
+                  minLength={3}
+                  maxLength={32}
+                  autoComplete="username"
+                  placeholder="Латиница, цифры, от 3 символов"
+                />
+              </label>
+              <label>
+                Пароль
+                <input
+                  required
+                  name="password"
+                  type="password"
+                  minLength={10}
+                  maxLength={128}
+                  autoComplete={
+                    mode === "login" ? "current-password" : "new-password"
+                  }
+                  placeholder="Не менее 10 символов"
+                />
+              </label>
+            </>
+          )}
+          {mode !== "login" && (
+            <>
+              {!vk && (
+                <label>
+                  Код приглашения
+                  <input type="password" name="invite" required />
+                </label>
+              )}
+              <label>
+                Никнейм
+                <input
+                  name="name"
+                  required
+                  maxLength={24}
+                  placeholder="Имя в игре"
+                />
+              </label>
+              <label>
+                Сторона в играх{" "}
+                <select name="gender">
+                  <option value="f">Девушки</option>
+                  <option value="m">Парни</option>
+                </select>
+              </label>
+              <p>
+                <input type="checkbox" required /> Мне исполнилось 18 лет
+              </p>
+            </>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <button disabled={busy} className="primary">
+            {vk
+              ? "Войти через VK"
+              : mode === "login"
+                ? "Войти"
+                : "Создать аккаунт"}
+          </button>
+        </form>
+        {!vk && (
+          <button
+            onClick={() => {
+              E("");
+              M(mode === "login" ? "register" : "login");
+            }}
+          >
+            {mode === "login"
+              ? "Регистрация по приглашению"
+              : "Уже есть аккаунт"}
+          </button>
+        )}
+      </section>
+    </div>
+  );
+}
+function Chat({
+  items,
+  send,
+  users,
+  enabled = true,
+}: {
+  items: Message[];
+  send: (body: string) => Promise<boolean>;
+  users: State["users"];
+  enabled?: boolean;
+}) {
+  const [text, S] = useState(""),
+    ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
+  }, [items.length, items.at(-1)?.stamp]);
+  return (
+    <section className="talk">
+      <div ref={ref}>
+        {!items.length && <p>Здесь пока нет сообщений</p>}
+        {items.map((m, i) => (
+          <div key={i}>
+            <b>{users[m.sender]?.name}</b> <small>{stamp(m.stamp)}</small>
+            <div>{m.body}</div>
+          </div>
+        ))}
+      </div>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (text.trim() && (await send(text))) S("");
+        }}
+      >
+        <input
+          disabled={!enabled}
+          value={text}
+          maxLength={300}
+          placeholder={enabled ? "Сообщение…" : "Чат закрыт на этом этапе"}
+          onChange={(e) => S(e.target.value)}
+        />
+        <button aria-label="Отправить" disabled={!enabled}>
+          <Send size={18} />
+        </button>
+      </form>
+    </section>
+  );
+}
+function Table({
+  room: r,
+  data,
+  cmd,
+  now,
+}: {
+  room: Room;
+  data: State;
+  cmd: Cmd;
+  now: number;
+}) {
+  const { users, me } = data,
+    id = me.id,
+    p = r.phase;
+  const [selection, S] = useState<number[]>([]);
+  useEffect(() => S(p === "select" ? r.draft || [] : []), [r.nonce]);
+  const play = (value: unknown) => cmd("play", { nonce: r.nonce, value });
+  const mine = r.pair.includes(id),
+    inPair = [r.turn, r.target].includes(id);
+  const labels: Record<string, string> = {
+    wait: "Ожидание игроков",
+    ready: r.turn === id ? "Ваш ход" : "Ход · " + users[r.turn]?.name,
+    spin: "Бутылочка вращается",
+    center: "В центре стола",
+    choice: "Решение пары",
+    result: "Итог хода",
+    select: "Выберите симпатии",
+    reveal: "Результаты симпатий",
+    rate: mine ? "Оцените друг друга" : "Участники ставят оценки",
+    scores: "Результаты пары",
+    end: "Игра завершена",
+  };
+  const voting = ["vote", "again"].includes(p);
+  const ring = r.kind !== "arrows";
+  const spot = (i: number) => ({
+    left: 50 + 39 * Math.sin((2 * Math.PI * i) / r.players.length) + "%",
+    top: 50 - 39 * Math.cos((2 * Math.PI * i) / r.players.length) + "%",
+  });
+  const seat = (x: number, i: number) => {
+    const option =
+      !r.done &&
+      ((p === "select" && users[x].gender !== users[id].gender) ||
+        r.choices.includes(x));
+    const center =
+      r.kind === "bottle" &&
+      ["center", "choice", "result"].includes(p) &&
+      [r.turn, r.target].includes(x);
+    return (
+      <button
+        key={x}
+        disabled={!option}
+        style={
+          !ring
+            ? {}
+            : center
+              ? { left: x === r.turn ? "35%" : "65%", top: "50%" }
+              : spot(i)
+        }
+        className={[
+          r.dead.includes(x) ? "gone" : "",
+          selection.includes(x) ? "chosen" : "",
+          option ? "eligible" : "",
+          x === r.turn ? "current" : "",
+        ].join(" ")}
+        onClick={() => {
+          const next =
+            p === "select"
+              ? selection.includes(x)
+                ? selection.filter((y) => y !== x)
+                : [...selection, x]
+              : [x];
+          S(next);
+          if (p === "select")
+            cmd("play", { nonce: r.nonce, value: next, draft: true });
+        }}
+      >
+        {face(users[x], 52)}
+        <small>
+          {i + 1} · {x === id ? "Вы" : users[x].name}
+        </small>
+        {r.roles[x] && <small>{r.roles[x]}</small>}
+      </button>
+    );
+  };
+  const votes = (v: Record<number, number>) =>
+    Object.entries(v).map(([k, x]) => (
+      <small key={k}>
+        {users[+k].name} → {users[x]?.name || "Воздержался"}
+      </small>
+    ));
+  return (
+    <>
+      <section className="net-game">
+        <div className="net-row">
+          <b>
+            {games[r.kind]} · {r.players.length}/10
+          </b>
+          <button
+            onClick={() => {
+              if (p === "wait" || p === "end" || confirm("Покинуть партию?"))
+                cmd("leave");
+            }}
+          >
+            Выйти из игры
+          </button>
+        </div>
+        <h3>
+          {r.label || labels[p]}{" "}
+          {r.until > 0 && (
+            <strong>{Math.max(0, Math.ceil((r.until - now) / 1000))} с</strong>
+          )}
+        </h3>
+        <div className={ring ? "net-ring" : "net-grid"}>
+          {ring && (
+            <div className="net-core">
+              {r.kind === "bottle" ? (
+                !["choice", "result", "center"].includes(p) && (
+                  <div
+                    className="net-bottle"
+                    key={r.target + "-" + (p === "spin" ? r.nonce : "")}
+                    style={
+                      {
+                        "--angle": r.target
+                          ? (r.players.indexOf(r.target) * 360) /
+                              r.players.length +
+                            "deg"
+                          : "0deg",
+                        animation:
+                          p === "spin"
+                            ? "net-turn 6s cubic-bezier(.18,.64,.21,1) both"
+                            : "none",
+                      } as React.CSSProperties
+                    }
+                  >
+                    ★
+                  </div>
+                )
+              ) : (
+                <>
+                  {["attack", "check", "heal", "don"].includes(p) ? (
+                    <MoonStar />
+                  ) : (
+                    <Sun />
+                  )}
+                  <small>
+                    {p === "wait" ? "Город ждёт" : "Сутки " + r.day}
+                  </small>
+                </>
+              )}
+            </div>
+          )}
+          {r.players.map(seat)}
+        </div>
+        {p === "wait" && (
+          <>
+            <p>
+              {r.kind === "mafia"
+                ? "Для старта нужно 6, 8 или 10 игроков."
+                : r.kind === "arrows"
+                  ? "Нужно 5 девушек и 5 парней."
+                  : "От 3 участников, нужны обе стороны."}
+            </p>
+            {r.canStart && (
+              <button className="primary" onClick={() => play("start")}>
+                Начать игру
+              </button>
+            )}
+          </>
+        )}
+        {r.news && <h3>{r.news}</h3>}
+        {r.dead.includes(id) && <p>Вы вне активной игры</p>}
+        {r.note && <p>Только вам · {r.note}</p>}
+        {p === "ready" && id === r.turn && (
+          <button className="primary" onClick={() => play("spin")}>
+            Крутить бутылочку
+          </button>
+        )}
+        {!r.done && p === "choice" && inPair && (
+          <>
+            <button className="primary" onClick={() => play(true)}>
+              Целоваться
+            </button>
+            <button onClick={() => play(false)}>Не целоваться</button>
+          </>
+        )}
+        {!r.done && p === "select" && (
+          <>
+            <button
+              disabled={!selection.length}
+              className="primary"
+              onClick={() => play(selection)}
+            >
+              Подтвердить выбор ({selection.length})
+            </button>
+            <button onClick={() => play([])}>Никого не выбираю</button>
+          </>
+        )}
+        {p === "reveal" &&
+          Object.entries(r.selected).map(([a, ids]) => (
+            <p key={a}>
+              {users[+a].name} →{" "}
+              {ids
+                .map(
+                  (x) =>
+                    users[x].name + (r.selected[x]?.includes(+a) ? " 💜" : ""),
+                )
+                .join(", ") || "—"}
+            </p>
+          ))}
+        {mine && p === "rate" && (
+          <>
+            <p>
+              Взаимная симпатия · {users[r.pair.find((x) => x !== id)!].name}
+            </p>
+            {!r.done &&
+              [1, 2, 3, 4, 5].map((x) => (
+                <button key={x} onClick={() => play(x)}>
+                  {x} ★
+                </button>
+              ))}
+          </>
+        )}
+        {r.scores &&
+          r.pair.map((x) => (
+            <p key={x}>
+              {users[x].name} · {r.scores![x] || "Нет оценки"} ★
+            </p>
+          ))}
+        {r.done && <p>Выбор принят</p>}
+        {r.acting && !r.done && (
+          <>
+            <button
+              disabled={!selection.length}
+              className="primary"
+              onClick={() => play(selection[0])}
+            >
+              {selection.length
+                ? "Подтвердить · " + users[selection[0]].name
+                : "Выберите игрока"}
+            </button>
+            {voting && <button onClick={() => play(-1)}>Воздержаться</button>}
+          </>
+        )}
+        {r.teamVotes && votes(r.teamVotes)}
+        {votes(r.votes)}
+      </section>
+      <h3>
+        {r.channel === "team"
+          ? "Чат мафии"
+          : r.channel === "dead"
+            ? "Чат выбывших"
+            : "Чат комнаты"}
+      </h3>
+      <Chat
+        key={r.channel}
+        enabled={!!r.channel}
+        users={users}
+        items={r.log}
+        send={(body) => cmd("room", { body })}
+      />
+    </>
+  );
+}
+
+function World({
+  data,
+  cmd,
+  logout,
+}: {
+  data: State;
+  cmd: Cmd;
+  logout: () => void;
+}) {
+  const [page, P] = useState(0),
+    [who, W] = useState(0),
+    [now, N] = useState(data.now),
+    [q, Q] = useState("");
+  useEffect(() => {
+    const delta = data.now - Date.now();
+    N(data.now);
+    const t = setInterval(() => N(Date.now() + delta), 300);
+    return () => clearInterval(t);
+  }, [data.now]);
+  const {
+    users,
+    me,
+    room,
+    messages,
+    alerts,
+    friends,
+    present,
+    ledger,
+    rewards,
+  } = data;
+  const id = me.id,
+    u = users[id],
+    other = users[who];
+  const d = day(now),
+    claimed = me.day === d,
+    i = claimed ? me.streak - 1 : me.day === d - 1 ? me.streak % 7 : 0;
+  const unread = messages.filter((x) => x.recipient === id && !x.seen);
+  const go = (p: number) => {
+    P(p);
+    window.scrollTo(0, 0);
+  };
+  useEffect(() => {
+    if (room) go(1);
+  }, [room?.id]);
+  useEffect(() => {
+    if (page === 9 && unread.some((x) => x.sender === who))
+      cmd("read", { to: who });
+  }, [page, who, unread.length]);
+  const own = (x: number) =>
+      friends.some((f) => f.sender === id && f.recipient === x),
+    incoming = (x: number) =>
+      friends.some((f) => f.sender === x && f.recipient === id);
+  const others = Object.values(users).filter((x) => x.id !== id);
+  const dm = (x: number) =>
+    messages.filter(
+      (m) =>
+        (m.recipient === x && m.sender === id) ||
+        (m.recipient === id && m.sender === x),
+    );
+  const row = (x: User, chat = false) => (
+    <button
+      className="row"
+      key={x.id}
+      onClick={() => {
+        W(x.id);
+        go(chat ? 9 : 8);
+      }}
+    >
+      {face(x)}
+      <span>
+        {x.name} · №{x.id}
+        <small>
+          {chat
+            ? dm(x.id).at(-1)?.body
+            : incoming(x.id)
+              ? own(x.id)
+                ? "Друг"
+                : "Входящая заявка"
+              : own(x.id)
+                ? "Заявка отправлена"
+                : present.includes(x.id)
+                  ? "В сети"
+                  : "Не в сети"}
+        </small>
+      </span>
+      {chat && badge(unread.filter((m) => m.sender === x.id).length)}
+      <ChevronRight />
+    </button>
+  );
+  const nav = ["Главная", "Игры", "Друзья", "Профиль"];
+  const edit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    cmd("profile", Object.fromEntries(new FormData(e.currentTarget)));
+  };
+  return (
+    <>
+      <header className="oc-head">
+        <button className="oc-brand" onClick={() => go(0)}>
+          <img src={planet} />
+          ОРБИТА
+        </button>
+        <button aria-label="Уведомления" onClick={() => go(5)}>
+          <Bell />
+          {badge(alerts.filter((x) => !x.seen).length)}
+        </button>
+        <button aria-label="Личные сообщения" onClick={() => go(6)}>
+          <MessageSquareText />
+          {badge(new Set(unread.map((x) => x.sender)).size)}
+        </button>
+      </header>
+      <nav className="oc-nav">
+        {[House, Gamepad2, Users, UserRound].map((Icon, n) => (
+          <button
+            key={n}
+            aria-current={page === n ? "page" : undefined}
+            onClick={() => go(n)}
+          >
+            <Icon />
+            {nav[n]}
+          </button>
+        ))}
+      </nav>
+      <main>
+        {room && page !== 1 && (
+          <button className="primary" onClick={() => go(1)}>
+            Вернуться · {games[room.kind]}
+          </button>
+        )}
+        {page === 0 ? (
+          <div className="oc-home">
+            <div className="oc-account">
+              <button onClick={() => go(3)}>
+                {face(u, 46)}
+                <span>
+                  {u.name}
+                  <small>Добро пожаловать в Орбиту!</small>
+                </span>
+              </button>
+              <button onClick={() => go(4)}>
+                <img src={coin} alt="" />
+                {me.balance} OC
+              </button>
+            </div>
+            {!claimed ? (
+              <button
+                className="oc-card oc-reward"
+                onClick={() => cmd("claim")}
+              >
+                <CalendarCheck />
+                <span>
+                  Ежедневный бонус<small>Забрать награду</small>
+                </span>
+                <img src={box} />
+                <b>+{rewards[i]} OC</b>
+                <ChevronRight />
+              </button>
+            ) : (
+              <div className="oc-card oc-calendar">
+                <div>
+                  <span>
+                    День {me.streak} из 7 · +{rewards[i]} OC
+                  </span>
+                  <img src={box} />
+                </div>
+                <div className="oc-week">
+                  {rewards.map((v, k) => (
+                    <span key={k} className={k <= i ? "taken" : ""}>
+                      <small>День {k + 1}</small>
+                      {k <= i ? <Check size={15} /> : <img src={coin} />}
+                      {v}
+                    </span>
+                  ))}
+                </div>
+                <small>
+                  Завтра +{rewards[(i + 1) % 7]} OC · Через{" "}
+                  {new Date((d + 1) * 86400000 - 10800000 - now)
+                    .toISOString()
+                    .slice(11, 19)}
+                </small>
+              </div>
+            )}
+            <div className="oc-card oc-news">
+              <button className="oc-copy" onClick={() => go(1)}>
+                <span className="oc-label">Закрытый тест</span>
+                <strong>Играем вместе</strong>
+                <small>
+                  Заходите в общий чат и собирайте компанию для игры.
+                </small>
+                <img src={planet} />
+              </button>
+            </div>
+            <div className="oc-pair">
+              <button className="oc-card" onClick={() => go(11)}>
+                <img src={box} />
+                <span>
+                  Миссии<small>На сегодня</small>
+                </span>
+                <ChevronRight />
+              </button>
+              <button className="oc-card" onClick={() => go(12)}>
+                <img src={cup} />
+                <span>
+                  Топ<small>Друзья</small>
+                </span>
+                <ChevronRight />
+              </button>
+            </div>
+            <button className="oc-card oc-rules" onClick={() => go(7)}>
+              <Shield />
+              <span>
+                Правила Орбиты<small>Общение и игры</small>
+              </span>
+              <ChevronRight />
+            </button>
+            <div className="oc-card oc-stats">
+              <b>
+                <ChartColumn />
+                Орбита в цифрах
+              </b>
+              <div>
+                {[Radio, Users, UserPlus].map((Icon, n) => (
+                  <span key={n}>
+                    <Icon />
+                    {
+                      [
+                        present.length,
+                        others.length + 1,
+                        Object.values(users).filter((x) => day(x.created) === d)
+                          .length,
+                      ][n]
+                    }
+                    <small>
+                      {["Онлайн", "Пользователей", "Новых сегодня"][n]}
+                    </small>
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : page === 1 ? (
+          room ? (
+            <Table room={room} data={data} cmd={cmd} now={now} />
+          ) : (
+            <>
+              <h2>Игры онлайн</h2>
+              <div className="cards">
+                {(Object.keys(games) as Kind[]).map((k, j) => (
+                  <button key={k} onClick={() => cmd("join", { kind: k })}>
+                    <img src={[bottle, cupid, masks][j]} />
+                    <b>{games[k]}</b>
+                    <small>
+                      В ожидании ·{" "}
+                      {data.waiting
+                        .filter((x) => x.kind === k)
+                        .reduce((a, x) => a + x.count, 0)}
+                    </small>
+                  </button>
+                ))}
+              </div>
+              <h3>Общий чат</h3>
+              <Chat
+                users={users}
+                items={messages.filter((m) => !m.recipient)}
+                send={(body) => cmd("message", { body })}
+              />
+            </>
+          )
+        ) : page === 2 ? (
+          <section>
+            <h2>Друзья и участники</h2>
+            <input
+              placeholder="Найти по имени"
+              value={q}
+              onChange={(e) => Q(e.target.value)}
+            />
+            {others
+              .filter((x) => x.name.toLowerCase().includes(q.toLowerCase()))
+              .sort((a, b) => Number(incoming(b.id)) - Number(incoming(a.id)))
+              .map((x) => row(x))}
+            {!others.length && (
+              <p>
+                Вы первый участник. Пригласите друзей по ссылке на сервер с
+                кодом регистрации.
+              </p>
+            )}
+          </section>
+        ) : page === 3 ? (
+          <section>
+            <h2>
+              {u.name} · №{id}
+            </h2>
+            {face(u, 80)}
+            <form onSubmit={edit}>
+              <label>
+                Никнейм
+                <input
+                  name="name"
+                  required
+                  defaultValue={u.name}
+                  maxLength={24}
+                />
+              </label>
+              <label>
+                Город
+                <input name="city" defaultValue={u.city} maxLength={48} />
+              </label>
+              <label>
+                О себе
+                <textarea name="bio" defaultValue={u.bio} maxLength={300} />
+              </label>
+              <button className="primary">Сохранить</button>
+            </form>
+            <button onClick={() => go(4)}>Кошелёк · {me.balance} OC</button>
+            <button onClick={logout}>Выйти</button>
+          </section>
+        ) : page === 4 ? (
+          <section>
+            <h2>Баланс · {me.balance} OC</h2>
+            {ledger.map((l, j) => (
+              <p key={j}>
+                {l.label} · {l.amount} OC<small>{stamp(l.stamp)}</small>
+              </p>
+            ))}
+          </section>
+        ) : page === 5 ? (
+          <section>
+            <h2>Уведомления</h2>
+            {alerts.map((a) => (
+              <button
+                className="row"
+                key={a.id}
+                onClick={() => cmd("seen", { id: a.id })}
+              >
+                {a.seen ? "" : "● "}
+                {a.body}
+                <small>{stamp(a.stamp)}</small>
+              </button>
+            ))}
+            {alerts.length ? (
+              <button onClick={() => cmd("seen", { id: 0 })}>
+                Прочитать все
+              </button>
+            ) : (
+              <p>Уведомлений пока нет</p>
+            )}
+          </section>
+        ) : page === 6 ? (
+          <section>
+            <h2>Личные сообщения</h2>
+            {others
+              .filter((x) => dm(x.id).length)
+              .sort((a, b) => dm(b.id).at(-1)!.stamp - dm(a.id).at(-1)!.stamp)
+              .map((x) => row(x, true))}
+            <button onClick={() => go(2)}>Выбрать собеседника</button>
+          </section>
+        ) : page === 7 ? (
+          <section>
+            <h2>Правила Орбиты</h2>
+            <p>
+              Только для приглашённых участников старше 18 лет. Не публикуйте
+              персональные данные, не отправляйте спам, уважайте отказ и не
+              передавайте секретные роли вне игры.
+            </p>
+            <p>
+              OC — тестовая валюта без денежной стоимости. Переписка сохраняется
+              на сервере теста. Для жалоб обратитесь к владельцу сервера.
+            </p>
+          </section>
+        ) : page === 8 ? (
+          <section>
+            {face(other, 86)}
+            <h2>
+              {other.name} · №{who}
+            </h2>
+            <p>
+              {other.city} · {present.includes(who) ? "В сети" : "Не в сети"}
+            </p>
+            <p>{other.bio}</p>
+            <button className="primary" onClick={() => go(9)}>
+              Написать
+            </button>
+            <button
+              onClick={() => cmd(own(who) ? "remove" : "friend", { to: who })}
+            >
+              {own(who)
+                ? incoming(who)
+                  ? "Убрать из друзей"
+                  : "Отменить заявку"
+                : incoming(who)
+                  ? "Принять заявку"
+                  : "Дружить"}
+            </button>
+            <button onClick={() => go(10)}>
+              <Gift />
+              Подарок
+            </button>
+          </section>
+        ) : page === 9 ? (
+          <>
+            <button onClick={() => go(6)}>
+              <ArrowLeft size={16} />
+              {other.name}
+            </button>
+            <Chat
+              key={who}
+              users={users}
+              items={dm(who)}
+              send={(body) => cmd("message", { to: who, body })}
+            />
+          </>
+        ) : page === 10 ? (
+          <section>
+            <h2>Подарок · {other.name}</h2>
+            <p>Доступно {me.balance} OC</p>
+            {gifts.map((x, j) => (
+              <button
+                disabled={prices[j] > me.balance}
+                key={x}
+                onClick={async () => {
+                  if (
+                    confirm("Отправить " + x + " за " + prices[j] + " OC?") &&
+                    (await cmd("gift", {
+                      item: j,
+                      to: who,
+                      key: crypto.randomUUID(),
+                    }))
+                  )
+                    go(9);
+                }}
+              >
+                {x} · {prices[j]} OC
+              </button>
+            ))}
+          </section>
+        ) : page === 11 ? (
+          <section>
+            <h2>Ежедневная миссия</h2>
+            <p>
+              Зайдите в Орбиту и заберите ежедневный бонус. Серия обновляется в
+              полночь по Москве.
+            </p>
+            <button disabled={claimed} onClick={() => cmd("claim")}>
+              {claimed ? "Выполнено" : "Забрать " + rewards[i] + " OC"}
+            </button>
+          </section>
+        ) : (
+          <section>
+            <h2>Топ · Друзья</h2>
+            {data.top.length ? (
+              data.top.map((x) => (
+                <p key={x.id}>
+                  {users[x.id].name} · {x.total}
+                </p>
+              ))
+            ) : (
+              <p>Пока нет взаимных друзей</p>
+            )}
+          </section>
+        )}
+      </main>
+    </>
+  );
+}
+function App() {
+  const [token, T] = useState(vk ? "" : localStorage.netToken || ""),
+    [data, D] = useState<State | null>(null),
+    [error, E] = useState(""),
+    [live, L] = useState(false);
+  const socket = useRef<Socket | null>(null);
+  function clear() {
+    localStorage.removeItem("netToken");
+    T("");
+    D(null);
+    L(false);
+  }
+  useEffect(() => {
+    if (!token) return;
+    const c = io({ auth: { token } });
+    socket.current = c;
+    c.on("state", (s) => {
+      D(s);
+      L(true);
+    });
+    c.on("disconnect", (reason) => {
+      L(false);
+      if (reason === "io server disconnect") clear();
+    });
+    c.on("connect_error", (e) => {
+      if (e.message === "SESSION") clear();
+    });
+    return () => {
+      c.disconnect();
+    };
+  }, [token]);
+  useEffect(() => {
+    if (error) {
+      const t = setTimeout(() => E(""), 4000);
+      return () => clearTimeout(t);
+    }
+  }, [error]);
+  const cmd: Cmd = async (type, v = {}) => {
+    if (!socket.current?.connected) {
+      E("Нет связи с сервером");
+      return false;
+    }
+    try {
+      const ack = await socket.current
+        ?.timeout(6000)
+        .emitWithAck("command", { type, ...v });
+      if (ack?.error) E(ack.error);
+      return !!ack?.ok;
+    } catch {
+      E("Связь прервалась. Проверьте состояние после подключения.");
+      return false;
+    }
+  };
+  return (
+    <>
+      {!token ? (
+        <Login
+          enter={(t) => {
+            localStorage.netToken = t;
+            T(t);
+          }}
+        />
+      ) : data ? (
+        <World
+          data={data}
+          cmd={cmd}
+          logout={() => {
+            socket.current?.emit("command", { type: "logout" });
+          }}
+        />
+      ) : (
+        <div className="gate">Подключение к серверу…</div>
+      )}
+      {(error || (token && !live)) && (
+        <div className="net-alert">
+          {error || "Восстанавливаем соединение…"}
+        </div>
+      )}
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { create, join, play, progress, view, channel } from "./games.mjs";
+import { evil } from "../mafiaEngine.ts";
+const ids = Array.from({ length: 10 }, (_, i) => i + 1);
+const people = Object.fromEntries(
+  ids.map((i) => [i, { gender: i % 2 ? "m" : "f" }]),
+);
+const room = (kind, n) => {
+  const r = create(kind, 0);
+  for (const i of ids.slice(0, n)) join(r, i, people, 0);
+  return r;
+};
+const send = (r, id, value) =>
+  play(r, id, { value, nonce: r.nonce }, r.until ? r.until - 1 : 0, people);
+const tick = (r) => progress(r, r.until, people);
+const b = room("bottle", 6);
+assert.equal(b.players.length, 6);
+assert.throws(() =>
+  send(
+    b,
+    b.players.find((x) => x !== b.turn),
+    "spin",
+  ),
+);
+send(b, b.turn, "spin");
+assert.notEqual(people[b.turn].gender, people[b.target].gender);
+tick(b);
+tick(b);
+send(b, b.turn, true);
+assert.throws(() => send(b, b.turn, false));
+assert(!("actions" in view(b, b.target, people)));
+send(b, b.target, false);
+assert.equal(b.news, "Поцелуй не состоялся");
+const a = room("arrows", 10);
+for (const id of ids)
+  send(a, id, id === 1 ? [2, 4] : [2, 4].includes(id) ? [1] : []);
+assert.equal(a.phase, "reveal");
+tick(a);
+send(a, 1, 4);
+assert(!view(a, 2, people).scores);
+send(a, 2, 5);
+assert(!view(a, 3, people).scores);
+assert.equal(view(a, 1, people).scores[2], 5);
+tick(a);
+assert.deepEqual(a.pairs[0], [1, 4]);
+tick(a);
+assert(a.dead.includes(1));
+for (const n of [6, 8, 10]) {
+  const m = room("mafia", n);
+  if (n < 10) send(m, 1, "start");
+  tick(m);
+  for (const id of m.players) {
+    const visible = view(m, id, people);
+    assert.equal(
+      Object.keys(visible.roles).length,
+      evil(m.roles[id]) ? n / 2 - 2 : 1,
+    );
+    assert(!("victim" in visible));
+  }
+  tick(m);
+  for (const id of m.players)
+    assert.equal(channel(m, id), evil(m.roles[id]) ? "team" : "");
+  for (let k = 0; k < 150 && m.phase !== "end"; k++) {
+    const nonce = m.nonce;
+    for (const id of m.players) {
+      if (m.nonce !== nonce) break;
+      const v = view(m, id, people);
+      if (v.acting && v.choices.length) send(m, id, v.choices[0]);
+    }
+    if (m.nonce === nonce) tick(m);
+  }
+  assert.equal(m.phase, "end");
+  assert.equal(Object.keys(view(m, 1, people).roles).length, n);
+}
+console.log("Three multiplayer game engines OK");

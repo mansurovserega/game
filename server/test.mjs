@@ -1,0 +1,222 @@
+import { strict as assert } from "node:assert";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { randomBytes, createHmac } from "node:crypto";
+import { io } from "socket.io-client";
+import { mkdtempSync, rmSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import { create, join, play, progress, view } from "./games.mjs";
+const root = mkdtempSync("data-test-"),
+  invite = randomBytes(24).toString("hex"),
+  secret = randomBytes(32).toString("hex");
+let server, url, browser;
+const clients = [];
+async function start() {
+  server = spawn(process.execPath, ["server/index.mjs"], {
+    env: {
+      ...process.env,
+      PORT: "0",
+      HOST: "127.0.0.1",
+      INVITE_CODE: invite,
+      DATA_DIR: root,
+      ORIGIN: "",
+      VK_USERS: "123",
+      VK_SECRET: secret,
+      VK_APP_ID: "789",
+    },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const line = await Promise.race([
+    once(server.stdout, "data"),
+    once(server, "exit").then(() => {
+      throw Error("startup");
+    }),
+  ]);
+  url = "http://127.0.0.1:" + line[0].toString().trim().split(":").pop();
+  assert.equal((await fetch(url + "/health")).status, 200);
+}
+const auth = async (a) =>
+  (
+    await fetch(url + "/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(a),
+    })
+  ).json();
+async function wait(test) {
+  for (let i = 0; i < 120; i++) {
+    if (test()) return;
+    await delay(50);
+  }
+  throw Error("Timeout " + test);
+}
+async function connect(token) {
+  const c = io(url, { auth: { token }, reconnection: false, forceNew: true });
+  clients.push(c);
+  c.on("state", (s) => (c.s = s));
+  await wait(() => c.s);
+  return c;
+}
+const act = async (c, type, b = {}) => {
+  const ack = await c.timeout(3000).emitWithAck("command", { type, ...b });
+  assert(ack.ok, JSON.stringify(ack));
+};
+const stop = async () => {
+  clients.forEach((x) => x.disconnect());
+  if (server && server.exitCode === null) {
+    const end = once(server, "exit");
+    server.kill();
+    await end;
+  }
+};
+try {
+  await start();
+  const reg = (i) => ({
+    mode: "register",
+    login: "test" + i,
+    password: secret,
+    name: "Игрок " + i,
+    gender: i % 2 ? "m" : "f",
+    invite,
+    adult: true,
+  });
+  assert(!(await auth({ ...reg(0), invite: "no" })).token);
+  const query =
+    "vk_app_id=789&vk_ts=" + Math.floor(Date.now() / 1000) + "&vk_user_id=123";
+  const vk = {
+    mode: "vk",
+    name: "VK",
+    gender: "m",
+    adult: true,
+    launch:
+      query +
+      "&sign=" +
+      createHmac("sha256", secret).update(query).digest("base64url"),
+  };
+  assert((await auth(vk)).token);
+  assert(!(await auth({ ...vk, launch: vk.launch + "bad" })).token);
+  const tokens = [];
+  for (let i = 1; i <= 10; i++) tokens.push((await auth(reg(i))).token);
+  const users = await Promise.all(tokens.map(connect));
+  const [a, b, c] = users,
+    uid = a.s.me.id,
+    to = b.s.me.id;
+  const double = await connect(tokens[0]);
+  await wait(() => a.s.present.length === 10);
+  const claims = await Promise.all(
+    [a, double].map((x) => x.emitWithAck("command", { type: "claim" })),
+  );
+  assert.equal(claims.filter((x) => x.ok).length, 1);
+  await act(a, "message", { to, body: "Только двоим" });
+  await wait(() => b.s.messages.length === 1);
+  assert.equal(c.s.messages.length, 0);
+  await act(a, "friend", { to });
+  await act(b, "friend", { to: uid });
+  const gift = { to, item: 0, key: crypto.randomUUID() };
+  await act(a, "gift", gift);
+  assert((await a.emitWithAck("command", { type: "gift", ...gift })).error);
+  await wait(() => a.s.me.balance === 975);
+  for (const x of [a, b, c]) await act(x, "join", { kind: "bottle" });
+  await wait(() => a.s.room?.phase === "ready");
+  const spin = users.find((x) => x.s.me.id === a.s.room.turn);
+  await act(spin, "play", { nonce: a.s.room.nonce, value: "spin" });
+  await wait(() => b.s.room?.phase === "spin");
+  assert.equal(b.s.room.target, a.s.room.target);
+  for (const x of [a, b, c]) await act(x, "leave");
+  for (const x of users) await act(x, "join", { kind: "arrows" });
+  await wait(() => a.s.room?.phase === "select");
+  for (const x of users)
+    await act(x, "play", {
+      nonce: a.s.room.nonce,
+      value: x === a ? [to] : x === b ? [uid] : [],
+    });
+  await wait(() => a.s.room?.phase === "reveal");
+  for (const x of users) await act(x, "leave");
+  for (const x of users.slice(0, 6)) await act(x, "join", { kind: "mafia" });
+  await wait(() => a.s.room?.canStart);
+  await act(a, "play", { nonce: a.s.room.nonce, value: "start" });
+  await wait(() => a.s.room?.phase === "count");
+  assert.equal(Object.keys(a.s.room.roles).length, 0);
+  await stop();
+  await start();
+  const restored = await connect(tokens[0]);
+  assert.equal(restored.s.me.balance, 975);
+  assert.equal(restored.s.room.kind, "mafia");
+  assert.equal(restored.s.messages.length, 2);
+  assert((await auth({ ...reg(1), mode: "login" })).token);
+  console.log(
+    "Network: VK fixture, 10 accounts, sessions, gifts, midnight claim, privacy, games and restart OK",
+  );
+  if (process.env.EDGE_TEST) {
+    const { chromium } = await import("playwright");
+    browser = await chromium.launch({ channel: "msedge" });
+    const errors = [];
+    const pages = await Promise.all(
+      [11, 12, 13].map(async (i) => {
+        const p = await browser.newPage({
+          viewport: { width: 390, height: 844 },
+        });
+        p.on("pageerror", (e) => errors.push(e.message));
+        p.setDefaultTimeout(5000);
+        await p.goto(url);
+        await p.getByText("Регистрация по приглашению").click();
+        for (const field of ["login", "password", "invite", "name"])
+          await p.locator("[name=" + field + "]").fill(reg(i)[field]);
+        await p.locator("select").selectOption(reg(i).gender);
+        await p.locator("input[type=checkbox]").check();
+        await p.getByText("Создать аккаунт").click();
+        await p.locator(".oc-home").waitFor();
+        await p.screenshot({ path: ".test-live" + i + ".png" });
+        await p.getByText("Игры", { exact: true }).click();
+        return p;
+      }),
+    );
+    await pages[0].locator(".talk input").fill("Онлайн работает");
+    await pages[0].locator(".talk input").press("Enter");
+    await pages[1].getByText("Онлайн работает").waitFor();
+    for (const p of pages)
+      await p.getByText("Бутылочка", { exact: true }).click();
+    await Promise.all(
+      pages.map((p) => p.locator(".net-ring .current").waitFor()),
+    );
+
+    const current = await Promise.all(
+      pages.map((p) =>
+        p.getByText("Крутить бутылочку", { exact: true }).count(),
+      ),
+    );
+    assert.equal(
+      current.reduce((x, y) => x + y, 0),
+      1,
+    );
+    await pages[current.indexOf(1)]
+      .getByText("Крутить бутылочку", { exact: true })
+      .click();
+    await Promise.all(
+      pages.map((p) => p.getByText("Бутылочка вращается").waitFor()),
+    );
+    await Promise.all(
+      pages.map((p) => p.getByText("Решение пары").waitFor({ timeout: 10000 })),
+    );
+    const pair = await Promise.all(
+      pages.map((p) => p.getByText("Целоваться", { exact: true }).count()),
+    );
+    assert.equal(
+      pair.reduce((x, y) => x + y, 0),
+      2,
+    );
+    for (const [i, v] of pair.entries())
+      if (v) await pages[i].getByText("Целоваться", { exact: true }).click();
+    await Promise.all(
+      pages.map((p) => p.getByText("Взаимный поцелуй! 💞").waitFor()),
+    );
+    assert.deepEqual(errors, []);
+    console.log(
+      "Three independent Edge windows: chat and a full bottle turn OK",
+    );
+  }
+} finally {
+  await browser?.close();
+  await stop();
+  rmSync(root, { recursive: true, force: true });
+}

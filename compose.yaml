@@ -1,0 +1,33 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      INVITE_CODE: ${INVITE_CODE:-}
+      VK_APP_ID: ${VK_APP_ID:-}
+      VK_SECRET: ${VK_SECRET:-}
+      VK_USERS: ${VK_USERS:-}
+      ORIGIN: https://${DOMAIN:?Set DOMAIN in .env}
+      TRUST_PROXY: "1"
+    volumes:
+      - orbita:/app/data
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+volumes:
+  orbita:
+  certificates:
+  caddy_config:

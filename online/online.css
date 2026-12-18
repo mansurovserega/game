@@ -1,0 +1,261 @@
+.gate {
+  min-height: 100dvh;
+  padding: 22px;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(ellipse at 55% 10%, #40215e, transparent 66%), #100e1c;
+}
+.gate section {
+  align-self: center;
+  width: min(100%, 410px);
+  text-align: center;
+  background: #1a152ce8;
+  box-shadow: 0 24px 80px #0005;
+  border: 1px solid #75479980;
+}
+.gate h1 {
+  font-size: 28px;
+  margin: 0;
+  letter-spacing: 2px;
+}
+.gate label {
+  display: block;
+  text-align: left;
+  margin: 12px 0;
+}
+.gate button {
+  width: 100%;
+  margin: 5px 0;
+}
+.gate form input,
+.gate select {
+  padding: 12px;
+  background: #100e1c;
+  font-weight: 500;
+}
+.gate [role="alert"] {
+  color: #ffa7a7;
+}
+.net-alert {
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  bottom: 95px;
+  transform: translateX(-50%);
+  background: #6d2556;
+  padding: 15px;
+  border-radius: 15px;
+  width: min(350px, 90vw);
+  text-align: center;
+}
+header.oc-head,
+.oc-nav {
+  max-width: 710px;
+  margin: auto;
+}
+.oc-home .oc-brand img {
+  width: 46px;
+}
+.net-row,
+.talk form {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  justify-content: space-between;
+}
+.talk {
+  padding: 14px;
+}
+.talk > div {
+  max-height: 42vh;
+  overflow: auto;
+}
+.talk > div > div {
+  padding: 9px;
+  border-bottom: 1px solid #ffffff10;
+}
+.talk small {
+  display: inline;
+  margin-left: 8px;
+}
+.talk b {
+  color: #d7b0ff;
+}
+.talk form {
+  margin-top: 12px;
+}
+.cards {
+  grid-template-columns: repeat(3, 1fr);
+  margin-bottom: 25px;
+}
+.cards b {
+  font-size: clamp(12px, 3vw, 17px);
+}
+.net-game {
+  text-align: center;
+  padding: 12px;
+}
+.net-game h3 {
+  margin: 13px 0;
+}
+.net-game strong {
+  color: #ffd176;
+}
+.net-ring {
+  position: relative;
+  width: min(100%, 460px);
+  aspect-ratio: 1;
+  margin: 5px auto 28px;
+  container-type: inline-size;
+}
+.net-ring:before {
+  content: "";
+  position: absolute;
+  inset: 11%;
+  border: 2px solid #bd93e1;
+  box-shadow:
+    0 0 0 7px #362950,
+    inset 0 0 38px #130a29;
+  border-radius: 50%;
+  background: radial-gradient(#211938, #55287a);
+}
+.net-core,
+.net-ring button {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+.net-core svg {
+  color: #ffda98;
+  width: 40px;
+  height: 40px;
+}
+.net-ring button,
+.net-grid button {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  justify-items: center;
+  background: none;
+  gap: 1px;
+  transition:
+    top 0.85s,
+    left 0.85s;
+}
+.net-ring button {
+  width: 14cqw;
+}
+.net-ring .avatar,
+.net-grid .avatar {
+  width: 100%;
+  height: auto;
+  max-width: 58px;
+  border: 2px solid #b49ac9;
+}
+.net-ring button small,
+.net-grid button small {
+  max-width: 22cqw;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  display: block;
+  font-size: clamp(10px, 2.7cqw, 13px);
+  color: white;
+  background: #211832;
+  margin: 0;
+  padding: 1px 3px;
+  border-radius: 8px;
+}
+.net-ring button:disabled,
+.net-grid button:disabled {
+  opacity: 1;
+}
+.net-ring button.gone,
+.net-grid button.gone {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+.net-game .current img {
+  border-color: #ffda68;
+  box-shadow: 0 0 14px #ffcc5e;
+}
+.net-game .eligible img {
+  border-color: #61ecbd;
+}
+.net-game .chosen img {
+  border-color: #ff639f;
+  box-shadow: 0 0 14px #ff378e;
+}
+.net-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 24px 5px;
+  margin: 24px auto;
+  container-type: inline-size;
+}
+.net-grid button {
+  min-width: 0;
+}
+.net-grid button small {
+  max-width: 17cqw;
+}
+.net-bottle {
+  height: 31cqw;
+  width: 10cqw;
+  clip-path: polygon(
+    33% 0,
+    67% 0,
+    66% 32%,
+    100% 49%,
+    100% 100%,
+    0 100%,
+    0 49%,
+    34% 32%
+  );
+  border-radius: 7px;
+  background:
+    linear-gradient(
+      #ffe699 0 8%,
+      transparent 8% 68%,
+      #13324d 68% 90%,
+      transparent 90%
+    ),
+    linear-gradient(90deg, #279285, #5fffd9, #0d534f, #153e4b);
+  transform: rotate(var(--angle));
+  color: #ffcc74;
+  padding-top: 21cqw;
+  font-size: 5cqw;
+}
+@keyframes net-turn {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(calc(var(--angle) + 1800deg));
+  }
+}
+@media (min-width: 881px) {
+  .oc-nav {
+    border-radius: 20px 20px 0 0;
+  }
+  .oc-home .oc-copy strong {
+    font-size: 23px;
+  }
+  .oc-home .oc-news {
+    min-height: 170px;
+  }
+  .oc-home .oc-copy {
+    min-height: 170px;
+  }
+  .oc-account button:first-child {
+    margin-right: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .net-bottle {
+    animation: none !important;
+  }
+}

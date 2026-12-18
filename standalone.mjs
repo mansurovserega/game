@@ -2,7 +2,11 @@ import { build } from "vite";
 import { writeFileSync } from "node:fs";
 const { output } = await build({
   logLevel: "error",
-  build: { write: false, assetsInlineLimit: Infinity },
+  build: {
+    rollupOptions: { input: "offline.html" },
+    write: false,
+    assetsInlineLimit: Infinity,
+  },
 });
 const js = output.find((f) => f.type === "chunk").code;
 const css = output.find((f) => f.fileName.endsWith(".css")).source;

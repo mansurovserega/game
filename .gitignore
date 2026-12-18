@@ -2,3 +2,10 @@ node_modules/
 dist/
 *.local
 .test*
+.env
+.env.*
+!.env.example
+data/
+*.sqlite*
+backups/
+data-test-*/
