@@ -1,3 +1,4 @@
+import Arrows, { ArrowStats } from "./Arrows";
 import Party from "./Party";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -49,7 +50,7 @@ const icons = [
   Trophy,
   Settings,
 ];
-const games = ["Бутылочка", "Стрелочки", "Мафия", "Фортуна"];
+const games = ["Бутылочка", "Стрелы", "Мафия", "Фортуна"];
 const art = [bottle, cupid, mafia, dice];
 const names = [
   "Алина",
@@ -65,11 +66,26 @@ const names = [
   "Общий чат",
   "Игровая группа",
   "Дима",
+  "Лера",
+  "Мария",
+  "София",
+  "Кира",
+  "Егор",
+  "Никита",
+  "Олег",
+  "Лев",
 ];
 const cities = ["Москва", "Павлодар", "Алматы"];
 const avatars = names.map((seed, i) =>
   createAvatar(micah, {
     seed,
+    ...([0, 1, 3, 5, 7, 13, 14, 15, 16].includes(i)
+      ? {
+          facialHairProbability: 0,
+          hair: ["pixie", "full", "turban"] as ("pixie" | "full" | "turban")[],
+          earringsProbability: 95,
+        }
+      : {}),
     backgroundColor: [["f7b6aa", "aea7ff", "95dcff", "ef9cd4"][i % 4]],
   }).toDataUri(),
 );
@@ -100,16 +116,15 @@ function App() {
   useEffect(() => {
     localStorage.orbita = JSON.stringify(s);
   }, [s]);
-  const [page, P] = useState(0),
+  const [page, P] = useState(sessionStorage.arrowRound ? 2 : 0),
     [modal, M] = useState(""),
     [who, W] = useState(0),
     [thread, T] = useState(0),
     [idx, I] = useState(0),
     [filter, F] = useState(""),
-    [game, G] = useState(-1),
+    [game, G] = useState(sessionStorage.arrowRound ? 1 : -1),
     [phase, H] = useState(0),
     [target, A] = useState(0),
-    [chosen, C] = useState<number[]>([]),
     [result, R] = useState(""),
     [msg, B] = useState(""),
     [rank, L] = useState(0);
@@ -187,7 +202,7 @@ function App() {
             onClick={() => {
               go(2);
               G(i);
-              C([]);
+
               R("");
             }}
           >
@@ -230,8 +245,13 @@ function App() {
         {...{ s, patch, money, avatar, names, profile }}
         back={() => go(2)}
       />
+    ) : game === 1 ? (
+      <Arrows
+        {...{ s, patch, money, avatar, names, profile }}
+        back={() => go(2)}
+      />
     ) : (
-      game > 0 && (
+      game > 1 && (
         <section>
           <button onClick={() => go(2)}>← Все игры</button>
           <center>
@@ -241,66 +261,14 @@ function App() {
             {phase === 3 ? (
               <>
                 <h3>{result}</h3>
-                {game === 1 && chosen.includes(0) && visible(0) && (
-                  <>
-                    <p>Приватная оценка Алине</p>
-                    {[1, 2, 3, 4, 5].map((x) => (
-                      <button
-                        key={x}
-                        onClick={() => {
-                          R("Оценка сохранена в этом раунде · " + x + " ★");
-                          C([]);
-                        }}
-                      >
-                        {x} ★
-                      </button>
-                    ))}
-                  </>
-                )}
-                <p />
+
                 <button
                   className="primary"
                   onClick={() => {
                     H(0);
-                    C([]);
                   }}
                 >
                   Ещё раунд
-                </button>
-              </>
-            ) : game === 1 ? (
-              <>
-                <p>Кто вам понравился?</p>
-                {[0, 1, 3, 5, 7].filter(visible).map((i) => (
-                  <button
-                    key={i}
-                    className={chosen.includes(i) ? "active" : ""}
-                    onClick={() =>
-                      C(
-                        chosen.includes(i)
-                          ? chosen.filter((x) => x !== i)
-                          : [...chosen, i],
-                      )
-                    }
-                  >
-                    {names[i]}
-                  </button>
-                ))}
-                <p />
-                <button
-                  className="primary"
-                  onClick={() => {
-                    if (chosen.includes(0))
-                      patch({ matches: [...new Set([...matches, 0])] });
-                    finish(
-                      chosen.includes(0)
-                        ? "Взаимная стрелочка с Алиной!"
-                        : "Нет взаимных стрелочек",
-                      30,
-                    );
-                  }}
-                >
-                  Подтвердить выбор ({chosen.length})
                 </button>
               </>
             ) : game === 2 ? (
@@ -487,7 +455,16 @@ function App() {
           room || gameCards
         ) : page === 3 ? (
           <div className="chat">
-            <section>{[10, 11, ...list].map((i) => row(i, talk))}</section>
+            <section>
+              {[
+                10,
+                11,
+                ...list,
+                ...Object.keys(s.chat)
+                  .map(Number)
+                  .filter((x) => x >= 12 && visible(x)),
+              ].map((i) => row(i, talk))}
+            </section>
             <section>
               <h3>{names[thread]}</h3>
               <p>Демочат · сообщения видны только вам</p>
@@ -524,6 +501,7 @@ function App() {
         ) : page === 4 ? (
           <section>
             {profile(9)}
+            <ArrowStats />
             <center>
               <button className="primary" onClick={() => M("Редактор профиля")}>
                 Изменить профиль
@@ -742,6 +720,7 @@ function App() {
             onClick={() => {
               localStorage.removeItem("orbita");
               localStorage.removeItem("kiss");
+              localStorage.removeItem("arrows");
               location.reload();
             }}
           >

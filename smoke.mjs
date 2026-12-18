@@ -37,9 +37,17 @@ try {
     assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
     await p.getByLabel("Выйти из-за стола").click();
     await click("Игры");
-    await click("Стрелочки");
-    await click("Алина");
-    await click("Подтвердить выбор (1)");
+    await click("Стрелы");
+    await p.locator(".ar-team").first().waitFor();
+    await p
+      .locator(".ar-team")
+      .first()
+      .locator("button.ar-face")
+      .first()
+      .click();
+    await click("Подтвердить выбор");
+    await p.screenshot({ path: ".test-ar" + width + ".png" });
+    assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
     await click("Игры");
     await click("Мафия");
     await click("Макс");

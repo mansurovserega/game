@@ -19,7 +19,7 @@ import {
 import type { initial } from "./main";
 import "./party.css";
 type Account = typeof initial;
-type Props = {
+export type Props = {
   s: Account;
   patch: (v: Partial<Account>) => void;
   money: (amount: number, title: string) => void;
@@ -38,18 +38,7 @@ const access = [
   "По приглашению",
   "Только друзья",
 ];
-const gifts = [
-  "🌹 Роза",
-  "💋 Поцелуй",
-  "🍸 Коктейль",
-  "🧸 Мишка",
-  "💐 Букет",
-  "🍾 Шампанское",
-  "💍 Кольцо",
-  "👑 Корона",
-  "🪐 Планета",
-];
-const prices = [50, 100, 150, 250, 500, 750, 2000, 5000, 10000];
+import { gifts, prices } from "./gifts";
 const skins = [
   "Классическая",
   "Романтическая",

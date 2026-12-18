@@ -1,0 +1,360 @@
+.arrows {
+  max-width: 950px;
+  margin: auto;
+}
+.ar-bar,
+.ar-chat h3,
+.ar-chat form,
+.ar-title,
+.ar-info,
+.ar-buttons,
+.ar-log > div,
+.ar-pair,
+.ar-overlay,
+.ar-gap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ar-bar {
+  margin: 0 0 12px;
+}
+.ar-bar h2,
+.ar-bar small {
+  margin: 0;
+}
+.ar-bar small,
+.ar-chat h3 small {
+  margin-left: auto;
+}
+.arrows button {
+  font-size: 14px;
+  margin: 2px;
+  padding: 10px 13px;
+}
+.ar-play {
+  text-align: center;
+  padding: 18px;
+  background:
+    radial-gradient(ellipse at 22% 0, #5b204950, transparent 60%),
+    radial-gradient(ellipse at 78% 100%, #29216099, transparent 66%), #161523;
+  overflow: hidden;
+}
+.ar-title,
+.ar-info {
+  justify-content: space-between;
+}
+.ar-title {
+  font-size: 18px;
+  padding: 0 6px 12px;
+  min-height: 50px;
+}
+.ar-title strong {
+  background: #35264f;
+  color: #d6baff;
+  border-radius: 30px;
+  padding: 7px 14px;
+  font: 700 16px "Manrope Variable";
+  font-variant-numeric: tabular-nums;
+}
+.ar-field {
+  position: relative;
+  padding: 10px 0;
+}
+.ar-team {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.ar-team > div {
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+}
+.arrows .ar-face {
+  position: relative;
+  padding: 0;
+  border-radius: 100%;
+  border: 2px solid #877aff;
+  background: #392856;
+  transition: 0.25s;
+  max-width: 86%;
+  aspect-ratio: 1;
+}
+.ar-team:first-child .ar-face {
+  border-color: #ff94bb;
+}
+.ar-face .avatar {
+  width: clamp(37px, 12vw, 68px) !important;
+  height: auto !important;
+  max-width: 100%;
+}
+.arrows .ar-picked .ar-face {
+  transform: scale(1.08);
+  box-shadow:
+    0 0 0 3px #fd4996,
+    0 0 23px #ff398caa;
+}
+.ar-face svg,
+.ar-face b {
+  position: absolute;
+  right: -6px;
+  bottom: -2px;
+  color: #ff4a98;
+  filter: drop-shadow(0 1px 2px #441434);
+}
+.arrows .ar-name {
+  padding: 4px 0;
+  max-width: 96%;
+  background: none;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #b6b0ff;
+}
+.ar-team:first-child .ar-name {
+  color: #ffacca;
+}
+.ar-team button:disabled {
+  opacity: 1;
+  color: #ffdd80;
+}
+.ar-sleep {
+  opacity: 0.55;
+  filter: grayscale(0.85);
+}
+.ar-gap {
+  height: clamp(91px, 13vh, 138px);
+  justify-content: center;
+  color: #ff74ae;
+  background: radial-gradient(ellipse, #8c488727, transparent 70%);
+}
+.ar-lines {
+  height: 100%;
+  width: 100%;
+  overflow: visible;
+}
+.ar-lines line {
+  stroke-dasharray: 520;
+  animation: ar-draw 0.95s both;
+}
+.ar-both {
+  filter: drop-shadow(0 0 5px #fd2999);
+}
+@keyframes ar-draw {
+  from {
+    stroke-dashoffset: 520;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.ar-info {
+  font-size: 13px;
+  color: #c6bfd7;
+  padding: 8px;
+}
+.ar-buttons {
+  justify-content: center;
+  min-height: 52px;
+  gap: 3px;
+}
+.ar-overlay {
+  position: absolute;
+  inset: 0;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  animation: ar-pop 0.4s;
+  gap: 6px;
+}
+.ar-overlay small,
+.ar-stars,
+.ar-portrait,
+.ar-pair {
+  width: 100%;
+}
+.ar-portrait {
+  flex-direction: column;
+  background: none;
+  padding: 2px !important;
+}
+.ar-portrait img {
+  box-shadow:
+    0 0 0 3px #ff70af,
+    0 0 32px #fc579b88;
+}
+.ar-stars button {
+  background: none;
+  color: #ffca60;
+  padding: 5px;
+}
+.ar-pair {
+  justify-content: center;
+  color: #fa669a;
+  margin: 8px 0;
+}
+.ar-pair > div {
+  display: grid;
+  justify-items: center;
+  color: white;
+  gap: 6px;
+}
+.ar-pair strong {
+  color: #ffcf68;
+}
+.ar-blur {
+  pointer-events: none;
+  opacity: 0.18;
+  filter: blur(4px);
+}
+@keyframes ar-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+.ar-chat {
+  margin-top: 14px;
+  padding: 16px 20px;
+}
+.ar-chat h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+.ar-chat h3 svg {
+  color: #b59aff;
+}
+.ar-log {
+  height: 132px;
+  overflow: auto;
+  transition: height 0.4s;
+}
+.expanded .ar-log {
+  height: clamp(180px, 36vh, 460px);
+}
+.ar-log button {
+  padding: 4px 2px;
+  color: #c0a7ff;
+  background: none;
+}
+.ar-log > div:nth-child(odd) button:first-child {
+  color: #ffa9d0;
+}
+.ar-log > div {
+  gap: 8px;
+  font-size: 14px;
+}
+.ar-log > div span {
+  flex: 1;
+  min-width: 0;
+}
+.ar-chat form {
+  gap: 4px;
+}
+.ar-chat form button {
+  padding: 11px;
+}
+.ar-search,
+.ar-stats {
+  text-align: center;
+  padding: 18px;
+}
+.ar-search button {
+  margin-top: 10px;
+}
+.radar {
+  background: #482771;
+  border-radius: 100%;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 14px;
+  animation: ar-ping 1.4s infinite;
+  color: #dcbaff;
+}
+@keyframes ar-ping {
+  to {
+    box-shadow: 0 0 0 17px #814bfa00;
+  }
+  from {
+    box-shadow: 0 0 0 1px #814bfa88;
+  }
+}
+.ar-flight {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 40px;
+  pointer-events: none;
+  animation: ar-send 1.6s ease both;
+}
+@keyframes ar-send {
+  from {
+    top: var(--fromY);
+    left: var(--fromX);
+  }
+  75% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@media (max-width: 600px) {
+  .ar-play {
+    padding: 10px 5px;
+  }
+  .ar-title {
+    font-size: 15px;
+  }
+  .arrows .ar-name {
+    font-size: 12px;
+  }
+  .ar-chat {
+    padding: 12px 10px;
+  }
+  .ar-chat input {
+    font-size: 13px;
+  }
+  .ar-buttons button,
+  .ar-overlay button {
+    font-size: 12px;
+    padding: 10px 7px;
+  }
+  .ar-info {
+    font-size: 12px;
+  }
+  .ar-overlay {
+    gap: 1px;
+  }
+  .ar-overlay .ar-portrait img {
+    width: 60px !important;
+    height: 60px !important;
+  }
+  .ar-stars button {
+    padding: 4px;
+  }
+  .ar-log > div {
+    font-size: 13px;
+  }
+  .ar-log button {
+    font-size: 12px;
+  }
+  .ar-bar {
+    margin-bottom: 5px;
+  }
+  .ar-gap {
+    height: 117px;
+  }
+}
+.simple .arrows * {
+  animation: none;
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrows * {
+    animation: none;
+    transition: none;
+  }
+}
