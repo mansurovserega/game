@@ -134,6 +134,41 @@ try {
   await act(a, "gift", gift);
   assert((await a.emitWithAck("command", { type: "gift", ...gift })).error);
   await wait(() => a.s.me.balance === 975);
+  const owner = users[4],
+    guest = users[5];
+  await act(owner, "rent", {
+    kind: "mafia",
+    hours: 1,
+    title: "Полночь",
+    mode: "password",
+    password: "2222",
+    capacity: 6,
+    manual: true,
+    watch: true,
+  });
+  await wait(
+    () => owner.s.room && guest.s.rooms.some((x) => x.id === owner.s.room.id),
+  );
+  const entry = { kind: "mafia", room: owner.s.room.id };
+  assert.equal(owner.s.me.balance, 900);
+  assert(!JSON.stringify(guest.s.rooms).includes("digest"));
+  assert(
+    (
+      await guest.emitWithAck("command", {
+        type: "join",
+        ...entry,
+        password: "1111",
+      })
+    ).error,
+  );
+  await act(guest, "watch", { ...entry, password: "2222" });
+  await wait(() => guest.s.room?.watching);
+  await act(guest, "sit");
+  await wait(() => owner.s.room.players.includes(guest.s.me.id));
+  await act(owner, "renew", { hours: 1 });
+  await wait(() => owner.s.me.balance === 800);
+  await act(owner, "close");
+  await wait(() => !guest.s.room && !owner.s.room);
   for (const x of [a, b, c]) await act(x, "join", { kind: "bottle" });
   await wait(() => a.s.room?.phase === "ready");
   const spin = users.find((x) => x.s.me.id === a.s.room.turn);
@@ -285,8 +320,10 @@ try {
     await pages[0].locator(".talk input").fill("Онлайн работает");
     await pages[0].locator(".talk input").press("Enter");
     await pages[1].getByText("Онлайн работает").waitFor();
-    for (const p of pages)
+    for (const p of pages) {
       await p.getByText("Бутылочка", { exact: true }).click();
+      await p.getByText("Быстрая игра").click();
+    }
     await Promise.all(
       pages.map((p) => p.locator(".net-ring .current").waitFor()),
     );

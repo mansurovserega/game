@@ -1,3 +1,5 @@
+import { Lobby, Tools, type Meta } from "./Lobby";
+import { Glass, Connections } from "./Art";
 import type { Startup } from "./launch";
 import { useState, useEffect, useRef, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
@@ -39,7 +41,7 @@ import cupid from "@lobehub/fluent-emoji-3d/assets/1f498.webp";
 import masks from "@lobehub/fluent-emoji-3d/assets/1f3ad.webp";
 import coin from "@lobehub/fluent-emoji-3d/assets/1fa99.webp";
 const games = { bottle: "Бутылочка", arrows: "Стрелы", mafia: "Мафия" };
-type Kind = keyof typeof games;
+export type Kind = keyof typeof games;
 type User = {
   id: number;
   name: string;
@@ -56,6 +58,8 @@ type Message = {
   body: string;
 };
 type Room = {
+  meta: Meta;
+  watching: boolean;
   id: string;
   phase: string;
   nonce: string;
@@ -83,7 +87,8 @@ type Room = {
   news?: string;
   day: number;
 };
-type State = {
+export type State = {
+  rooms: Meta[];
   top: { id: number; total: number }[];
   users: Record<number, User>;
   me: { id: number; balance: number; day: number; streak: number };
@@ -97,7 +102,7 @@ type State = {
   waiting: { kind: Kind; count: number }[];
   now: number;
 };
-type Cmd = (
+export type Cmd = (
   type: string,
   payload?: Record<string, unknown>,
 ) => Promise<boolean>;
@@ -342,9 +347,18 @@ function Table({
   };
   const voting = ["vote", "again"].includes(p);
   const ring = r.kind !== "arrows";
+  const [tab, setTab] = useState("");
+  const place = (x: number) =>
+    r.kind === "bottle"
+      ? r.players
+          .filter((y) => users[y].gender === users[x].gender)
+          .indexOf(x) *
+          2 +
+        (users[x].gender === "f" ? 1 : 0)
+      : r.players.indexOf(x);
   const spot = (i: number) => ({
-    left: 50 + 39 * Math.sin((2 * Math.PI * i) / r.players.length) + "%",
-    top: 50 - 39 * Math.cos((2 * Math.PI * i) / r.players.length) + "%",
+    left: 50 + 39 * Math.sin((2 * Math.PI * i) / r.meta.capacity) + "%",
+    top: 50 - 39 * Math.cos((2 * Math.PI * i) / r.meta.capacity) + "%",
   });
   const seat = (x: number, i: number) => {
     const option =
@@ -364,7 +378,7 @@ function Table({
             ? {}
             : center
               ? { left: x === r.turn ? "35%" : "65%", top: "50%" }
-              : spot(i)
+              : spot(place(x))
         }
         className={[
           r.dead.includes(x) ? "gone" : "",
@@ -386,7 +400,7 @@ function Table({
       >
         {face(users[x], 52)}
         <small>
-          {i + 1} · {x === id ? "Вы" : users[x].name}
+          {place(x) + 1} · {x === id ? "Вы" : users[x].name}
         </small>
         {r.roles[x] && <small>{r.roles[x]}</small>}
       </button>
@@ -400,10 +414,10 @@ function Table({
     ));
   return (
     <>
-      <section className="net-game">
+      <section className={"net-game theme" + r.meta.theme}>
         <div className="net-row">
           <b>
-            {games[r.kind]} · {r.players.length}/10
+            {games[r.kind]} · {r.players.length}/{r.meta.capacity}
           </b>
           <button
             onClick={() => {
@@ -414,6 +428,7 @@ function Table({
             Выйти из игры
           </button>
         </div>
+        <Tools {...{ data, now, cmd, tab, setTab }} />
         <h3>
           {r.label || labels[p]}{" "}
           {r.until > 0 && (
@@ -426,14 +441,12 @@ function Table({
               {r.kind === "bottle" ? (
                 !["choice", "result", "center"].includes(p) && (
                   <div
-                    className="net-bottle"
+                    className="spin-glass"
                     key={r.target + "-" + (p === "spin" ? r.nonce : "")}
                     style={
                       {
                         "--angle": r.target
-                          ? (r.players.indexOf(r.target) * 360) /
-                              r.players.length +
-                            "deg"
+                          ? (place(r.target) * 360) / r.meta.capacity + "deg"
                           : "0deg",
                         animation:
                           p === "spin"
@@ -442,7 +455,7 @@ function Table({
                       } as React.CSSProperties
                     }
                   >
-                    ★
+                    <Glass angle={0} skin={r.meta.theme} spin={false} />
                   </div>
                 )
               ) : (
@@ -459,18 +472,46 @@ function Table({
               )}
             </div>
           )}
-          {r.players.map(seat)}
+          {ring &&
+            Array.from(
+              { length: r.meta.capacity },
+              (_, i) =>
+                !r.players.some((x) => place(x) === i) && (
+                  <button
+                    className="vacant"
+                    key={"v" + i}
+                    style={spot(i)}
+                    disabled={
+                      r.watching || (!!r.meta.owner && r.meta.owner !== id)
+                    }
+                    onClick={() => setTab("invite")}
+                  >
+                    {i + 1}
+                  </button>
+                ),
+            )}
+          {p === "reveal" && !ring ? (
+            <>
+              {r.players.slice(0, 5).map(seat)}
+              <Connections rows={r.players} votes={r.selected} />
+              {r.players.slice(5).map(seat)}
+            </>
+          ) : (
+            r.players.map(seat)
+          )}
         </div>
         {p === "wait" && (
           <>
             <p>
               {r.kind === "mafia"
-                ? "Для старта нужно 6, 8 или 10 игроков."
+                ? r.meta.owner
+                  ? "Для старта нужно игроков: " + r.meta.capacity
+                  : "Для старта нужно 6, 8 или 10 игроков."
                 : r.kind === "arrows"
                   ? "Нужно 5 девушек и 5 парней."
                   : "От 3 участников, нужны обе стороны."}
             </p>
-            {r.canStart && (
+            {r.canStart && (!r.meta.manual || r.meta.owner === id) && (
               <button className="primary" onClick={() => play("start")}>
                 Начать игру
               </button>
@@ -581,6 +622,7 @@ function World({
   cmd: Cmd;
   logout: () => void;
 }) {
+  const [hall, setHall] = useState<"bottle" | "mafia" | null>(null);
   const [page, P] = useState(0),
     [who, W] = useState(0),
     [now, N] = useState(data.now),
@@ -813,13 +855,33 @@ function World({
           </div>
         ) : page === 1 ? (
           room ? (
-            <Table room={room} data={data} cmd={cmd} now={now} />
+            <Table key={room.id} room={room} data={data} cmd={cmd} now={now} />
+          ) : hall ? (
+            <Lobby
+              kind={hall}
+              data={data}
+              now={now}
+              cmd={cmd}
+              back={() => setHall(null)}
+            >
+              <h3>Общий чат</h3>
+              <Chat
+                users={users}
+                items={messages.filter((m) => !m.recipient)}
+                send={(body) => cmd("message", { body })}
+              />
+            </Lobby>
           ) : (
             <>
               <h2>Игры онлайн</h2>
               <div className="cards">
                 {(Object.keys(games) as Kind[]).map((k, j) => (
-                  <button key={k} onClick={() => cmd("join", { kind: k })}>
+                  <button
+                    key={k}
+                    onClick={() =>
+                      k === "arrows" ? cmd("join", { kind: k }) : setHall(k)
+                    }
+                  >
                     <img src={[bottle, cupid, masks][j]} />
                     <b>{games[k]}</b>
                     <small>

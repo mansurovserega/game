@@ -1,0 +1,139 @@
+.hall-cover {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px;
+  margin: 14px 0;
+  border-radius: 24px;
+  border: 1px solid #b280ff77;
+  background:
+    radial-gradient(circle at 82% 33%, #288992, transparent 39%),
+    linear-gradient(128deg, #22143a, #462471);
+  overflow: hidden;
+}
+.hall-cover.midnight {
+  background:
+    radial-gradient(circle at 80% 45%, #9c415d, transparent 40%),
+    linear-gradient(128deg, #180f27, #492337);
+}
+.hall-cover small {
+  letter-spacing: 0.22em;
+  color: #edceff;
+}
+.hall-cover h1 {
+  margin: 6px 0;
+  font-size: clamp(22px, 6vw, 32px);
+}
+.hall-cover svg.glass {
+  width: 24%;
+  height: 150px;
+}
+.hall-cover img {
+  width: 34%;
+  max-width: 144px;
+}
+.hall button,
+.lobby-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 4px 4px 4px 0;
+}
+.lobby-links button {
+  width: 100%;
+  padding: 18px;
+  gap: 14px;
+  background: linear-gradient(110deg, #432467, #24193f);
+  border: 1px solid #ab72f655;
+}
+.lobby-links button svg:last-child {
+  margin-left: auto;
+}
+.lobby-card,
+.rent {
+  margin: 12px 0;
+  padding: 16px;
+  border-radius: 18px;
+  background: #271b40;
+  border: 1px solid #b086ff4a;
+  overflow-wrap: anywhere;
+}
+.lobby-card small,
+.lobby-tools small,
+.plans small {
+  display: block;
+  margin-top: 5px;
+  color: #dbc1fb;
+}
+.hall select,
+.rent select {
+  background: #221837;
+  color: white;
+  padding: 10px;
+  border: 1px solid #8865a9;
+  border-radius: 12px;
+  margin: 6px 3px 6px 0;
+  max-width: 100%;
+}
+.rent label {
+  display: block;
+  margin: 10px 0;
+}
+.rent select {
+  display: block;
+  width: 100%;
+}
+.rent input[type="checkbox"] {
+  width: auto;
+  accent-color: #a165fa;
+}
+.plans {
+  display: flex;
+  flex-wrap: wrap;
+}
+.plans button {
+  display: block;
+  padding: 9px;
+}
+.plans button[aria-pressed="true"] {
+  outline: 2px solid #ad84fa;
+  background: #623ea1;
+}
+.lobby-tools {
+  overflow-wrap: anywhere;
+  padding: 10px 0;
+}
+.net-core .spin-glass {
+  width: 12cqw;
+  transform: rotate(var(--angle));
+}
+.net-core .spin-glass svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.net-ring button.vacant {
+  border: 1px dashed #ceaeff8c;
+  color: #e4ceff;
+  background: #211533;
+  border-radius: 50%;
+  width: 13cqw;
+  height: 13cqw;
+  place-items: center;
+}
+.theme1 .net-ring:before {
+  background: radial-gradient(#0a2936, #126968);
+  border-color: #8affeb;
+}
+.theme2 .net-ring:before {
+  background: radial-gradient(#341934, #852b61);
+  border-color: #ffb7dc;
+}
+.net-grid .ar-lines {
+  grid-column: 1/-1;
+  width: 100%;
+  height: 105px;
+}
+.ar-both {
+  filter: drop-shadow(0 0 4px #fc5299);
+}

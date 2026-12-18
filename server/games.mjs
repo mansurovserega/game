@@ -38,7 +38,7 @@ export function create(kind, t) {
 export function join(r, id, people, t) {
   required(
     (r.phase === "wait" || (r.kind === "bottle" && r.phase === "ready")) &&
-      r.players.length < 10 &&
+      r.players.length < (r.meta?.capacity ?? 10) &&
       !r.players.includes(id),
   );
   if (r.kind !== "mafia")
@@ -49,13 +49,15 @@ export function join(r, id, people, t) {
   r.players.push(id);
   if (
     r.phase === "wait" &&
-    (r.players.length === 10 || (r.kind === "bottle" && canStart(r, people)))
+    ((r.players.length === (r.meta?.capacity ?? 10) && !r.meta?.manual) ||
+      (r.kind === "bottle" && canStart(r, people)))
   )
     start(r, t, people);
 }
 export function canStart(r, people) {
   const n = r.players.length;
-  if (r.kind === "mafia") return [6, 8, 10].includes(n);
+  if (r.kind === "mafia")
+    return r.meta?.owner ? n === r.meta.capacity : [6, 8, 10].includes(n);
   return (
     (r.kind === "arrows" ? n === 10 : n >= 3) &&
     new Set(r.players.map((x) => people[x].gender)).size === 2
@@ -262,7 +264,11 @@ export function play(r, id, input, t, people) {
   const p = r.phase,
     v = input.value;
   if (p === "wait") {
-    required(v === "start" && canStart(r, people));
+    required(
+      v === "start" &&
+        canStart(r, people) &&
+        (!r.meta?.manual || r.meta.owner === id),
+    );
     start(r, t, people);
     return;
   }

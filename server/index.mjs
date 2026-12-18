@@ -1,3 +1,4 @@
+import { directory } from "./lobbies.mjs";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 import { createServer } from "node:http";
@@ -24,7 +25,7 @@ import {
 import { gifts, prices } from "../gifts.ts";
 const {
   PORT = "3000",
-  HOST = "127.0.0.1",
+  HOST = process.env.RENDER ? "0.0.0.0" : "127.0.0.1",
   DATA_DIR = "data",
   INVITE_CODE = "",
   VK_APP_ID = "",
@@ -119,10 +120,6 @@ const rooms = new Map(
     return [r.id, r];
   }),
 );
-const roomOf = (id) =>
-  [...rooms.values()].find(
-    (r) => r.players.includes(id) && !r.left.includes(id),
-  );
 const save = (r) => {
   run("INSERT OR REPLACE INTO games VALUES(?,?)", r.id, JSON.stringify(r));
   rooms.set(r.id, r);
@@ -133,7 +130,8 @@ const drop = (r) => {
 };
 const app = express();
 app.disable("x-powered-by");
-if (process.env.TRUST_PROXY === "1") app.set("trust proxy", 1);
+if (process.env.TRUST_PROXY === "1" || process.env.RENDER)
+  app.set("trust proxy", 1);
 app.use((req, res, next) => {
   res.set("Referrer-Policy", "no-referrer");
   res.set("X-Content-Type-Options", "nosniff");
@@ -144,7 +142,9 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.json({ limit: "12kb" }));
-app.get("/health", (_, res) => res.json({ ok: one("SELECT 1 ok").ok === 1 }));
+app.get("/health", (_, res) =>
+  res.json({ ok: one("SELECT 1 ok").ok === 1, release: "rooms-1" }),
+);
 app.use("/api", (_, res, next) => {
   res.set("Cache-Control", "no-store");
   if (process.env.MAINTENANCE === "1")
@@ -278,6 +278,19 @@ const people = () =>
       a,
     ]),
   );
+const lobby = directory({
+  rooms,
+  db,
+  one,
+  run,
+  save,
+  drop,
+  people,
+  credit,
+  tx,
+  alert,
+});
+const roomOf = lobby.current;
 function snapshot(c, users, present) {
   const id = c.data.uid,
     r = roomOf(id);
@@ -312,9 +325,10 @@ function snapshot(c, users, present) {
       id,
     ),
     rewards,
-    room: r ? view(r, id, users) : null,
+    room: r ? lobby.room(r, id, users) : null,
+    rooms: lobby.list(id, users),
     waiting: [...rooms.values()]
-      .filter((x) => x.phase === "wait")
+      .filter((x) => x.phase === "wait" && !x.meta.owner)
       .map((x) => ({ kind: x.kind, count: x.players.length })),
   });
 }
@@ -343,11 +357,7 @@ io.use((c, next) => {
   next();
 });
 const offline = new Map();
-function exitRoom(r, id, t) {
-  leave(r, id, t, people());
-  if (!r.players.some((x) => !r.left.includes(x))) drop(r);
-  else save(r);
-}
+const exitRoom = lobby.exit;
 function command(c, b) {
   const id = c.data.uid,
     r = roomOf(id),
@@ -457,40 +467,35 @@ function command(c, b) {
         id,
       );
       break;
-    case "join": {
-      check(!r && typeof b.kind === "string", "Сначала выйдите из игры");
-      const u = people();
-      const dest =
-        [...rooms.values()].find(
-          (x) =>
-            x.kind === b.kind &&
-            (x.phase === "wait" ||
-              (x.kind === "bottle" && x.phase === "ready")) &&
-            !x.players.includes(id) &&
-            x.players.length < 10 &&
-            (x.kind === "mafia" ||
-              x.players.filter((z) => u[z].gender === sender.gender).length <
-                5),
-        ) || create(b.kind, now);
-      join(dest, id, u, now);
-      save(dest);
+    case "join":
+    case "watch":
+    case "rent":
+    case "renew":
+    case "settings":
+    case "close":
+    case "invite":
+    case "ban":
+    case "sit":
+      lobby.handle(id, b, now);
       break;
-    }
     case "leave":
       check(r);
       exitRoom(r, id, now);
       break;
     case "play":
-      check(r);
+      check(r && !r.spectators.includes(id));
       play(r, id, b, now, people());
       save(r);
       break;
     case "room": {
-      check(r && channel(r, id), "Сейчас чат закрыт");
+      check(
+        r && (r.spectators.includes(id) || channel(r, id)),
+        "Сейчас чат закрыт",
+      );
       r.log.push({
         sender: id,
         body: clean(b.body, 300),
-        channel: channel(r, id),
+        channel: r.spectators.includes(id) ? "spectator" : channel(r, id),
         stamp: now,
       });
       r.log = r.log.slice(-120);
@@ -542,8 +547,20 @@ setInterval(() => {
     broadcast();
   }
   for (const c of clients()) if (c.data.expires <= now) c.disconnect();
-  for (const r of rooms.values()) {
-    for (const id of r.players)
+  for (const r of [...rooms.values()]) {
+    if (
+      r.meta.until &&
+      now >= r.meta.until &&
+      (r.kind === "bottle"
+        ? ["wait", "ready", "end"]
+        : ["wait", "end"]
+      ).includes(r.phase)
+    ) {
+      drop(r);
+      broadcast();
+      continue;
+    }
+    for (const id of [...r.players, ...r.spectators])
       if (!present.has(id) && !r.left.includes(id)) {
         if (!offline.has(id)) offline.set(id, now);
         if (now - offline.get(id) > 60000) {
@@ -551,12 +568,17 @@ setInterval(() => {
           broadcast();
         }
       }
-    if (!rooms.has(r.id) || !r.until || now < r.until) continue;
+    if (rooms.get(r.id) !== r || !r.until || now < r.until) continue;
     if (r.phase === "end") {
+      if (r.kind !== "arrows") {
+        lobby.reset(r, now);
+        broadcast();
+        continue;
+      }
       drop(r);
-      if (r.kind === "arrows" || r.kind === "mafia") {
+      if (r.kind === "arrows") {
         const u = people(),
-          next = create(r.kind, now);
+          next = { ...create(r.kind, now), meta: r.meta, spectators: [] };
         for (const id of r.players)
           if (
             !r.left.includes(id) &&
