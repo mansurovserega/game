@@ -101,7 +101,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "chat-actions-1" });
+    res.json({ ok: true, database, release: "report-reasons-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -471,15 +471,22 @@ async function command(c, b) {
       c.data.topic = b.topic;
       break;
     case "report": {
+      check(
+        ["Флуд", "Неадекватное поведение", "Реклама", "Интим"].includes(
+          b.reason,
+        ),
+        "Выберите причину жалобы",
+      );
       check(b.topic === c.data.topic);
       const author = await publicAuthor(b.topic, b.messageId);
       check(author !== id);
       await run(
-        "INSERT INTO orbita.chat_reports(reporter,topic,message_id,stamp) VALUES(?,?,?,?) ON CONFLICT DO NOTHING",
+        "INSERT INTO orbita.chat_reports(reporter,topic,message_id,stamp,reason) VALUES(?,?,?,?,?) ON CONFLICT(reporter,topic,message_id) DO UPDATE SET reason=excluded.reason,stamp=excluded.stamp",
         id,
         b.topic,
         b.messageId,
         now,
+        b.reason,
       );
       break;
     }

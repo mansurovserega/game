@@ -486,10 +486,26 @@ try {
     await chat.getByText("Игрок 12: Для всех").waitFor();
     await original.click();
     await menu.getByText("Пожаловаться").click();
+    for (const reason of ["Флуд", "Неадекватное поведение", "Реклама", "Интим"])
+      await menu.getByText(reason, { exact: true }).waitFor();
+    await menu.getByText("Назад").click();
+    await menu.getByText("Ответить").waitFor();
+    await menu.getByText("Назад").click();
+    await menu.waitFor({ state: "hidden" });
+    await original.click();
+    await recipient.mouse.click(4, 4);
+    await menu.waitFor({ state: "hidden" });
+    await original.click();
+    await menu.getByText("Пожаловаться").click();
+    await menu.getByText("Реклама").click();
     await menu.getByText("Жалоба сохранена").waitFor();
     await menu.getByLabel("Закрыть").click();
     await original.click();
     await menu.getByText("Профиль").click();
+    await recipient
+      .locator("main h2")
+      .filter({ hasText: "Игрок 11 · ID" })
+      .waitFor();
     await recipient.getByText("Дружить", { exact: true }).click();
     await recipient.getByText("Отменить заявку").waitFor();
     await friendsTab(recipient);

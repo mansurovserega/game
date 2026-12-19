@@ -500,7 +500,12 @@ nav.oc-nav .play-tab svg {
   background: #38285b;
   margin-top: 7px;
 }
-.chat-actions article > button:last-child {
+.chat-actions article > button.report-action {
   color: #ffafbf;
   background: #49243e;
+}
+
+.chat-actions article > button.menu-back {
+  background: transparent;
+  color: #d7c2fb;
 }

@@ -51,6 +51,13 @@ if (url) {
   mkdirSync(dir, { recursive: true });
   sqlite = new DatabaseSync(dir + "/orbita.sqlite");
   sqlite.exec(read("sqlite.sql"));
+  if (
+    !sqlite
+      .prepare("PRAGMA table_info(chat_reports)")
+      .all()
+      .some((c) => c.name === "reason")
+  )
+    sqlite.exec("ALTER TABLE chat_reports ADD COLUMN reason TEXT");
   for (const table of ["messages", "topic_messages"]) {
     if (
       !sqlite

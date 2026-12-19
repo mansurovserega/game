@@ -294,7 +294,7 @@ function Chat({
 }: {
   items: Message[];
   me?: number;
-  report?: (id: number) => Promise<boolean>;
+  report?: (id: number, reason: string) => Promise<boolean>;
   send: (body: string, replyId?: number) => Promise<boolean>;
   users: State["users"];
   visit?: (id: number) => void;
@@ -302,10 +302,14 @@ function Chat({
 }) {
   const [selected, select] = useState<Message | null>(null),
     [reply, setReply] = useState<Message | null>(null),
-    [reported, setReported] = useState(false);
+    [stage, setStage] = useState<
+      "actions" | "reasons" | "sending" | "done" | "error"
+    >("actions");
+  const flow = useRef(0);
   const modal = useRef<HTMLDialogElement>(null),
     input = useRef<HTMLInputElement>(null);
   const close = () => {
+    flow.current++;
     modal.current?.close();
     select(null);
   };
@@ -325,7 +329,7 @@ function Chat({
                 type="button"
                 className="chat-line"
                 onClick={() => {
-                  setReported(false);
+                  setStage("actions");
                   select(m);
                   modal.current?.showModal();
                 }}
@@ -403,8 +407,44 @@ function Chat({
                 </button>
               </header>
               <p>{selected.body}</p>
-              {reported ? (
-                <p role="status">Жалоба сохранена</p>
+              {stage === "done" ? (
+                <>
+                  <p role="status">Жалоба сохранена</p>
+                  <button onClick={close}>Готово</button>
+                </>
+              ) : stage !== "actions" ? (
+                <>
+                  <b>Что нарушил пользователь?</b>
+                  {stage === "error" && (
+                    <p role="alert">
+                      Не удалось отправить жалобу. Попробуйте снова.
+                    </p>
+                  )}
+                  {["Флуд", "Неадекватное поведение", "Реклама", "Интим"].map(
+                    (reason) => (
+                      <button
+                        key={reason}
+                        disabled={stage === "sending"}
+                        onClick={async () => {
+                          const current = flow.current;
+                          setStage("sending");
+                          const ok = await report?.(selected.id, reason);
+                          if (current === flow.current)
+                            setStage(ok ? "done" : "error");
+                        }}
+                      >
+                        {reason}
+                      </button>
+                    ),
+                  )}
+                  <button
+                    className="menu-back"
+                    disabled={stage === "sending"}
+                    onClick={() => setStage("actions")}
+                  >
+                    Назад
+                  </button>
+                </>
               ) : (
                 <>
                   <button
@@ -425,12 +465,14 @@ function Chat({
                     Профиль
                   </button>
                   <button
+                    className="report-action"
                     disabled={selected.sender === me}
-                    onClick={async () => {
-                      if (await report?.(selected.id)) setReported(true);
-                    }}
+                    onClick={() => setStage("reasons")}
                   >
                     Пожаловаться
+                  </button>
+                  <button className="menu-back" onClick={close}>
+                    Назад
                   </button>
                 </>
               )}
@@ -1086,8 +1128,8 @@ function World({
             <Chat
               key={data.topic}
               me={id}
-              report={(messageId) =>
-                cmd("report", { messageId, topic: data.topic })
+              report={(messageId, reason) =>
+                cmd("report", { messageId, reason, topic: data.topic })
               }
               visit={(sender) => {
                 W(sender);
