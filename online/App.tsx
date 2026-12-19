@@ -349,9 +349,6 @@ function Chat({
               >
                 <time>{chatTime.format(m.stamp)}</time>{" "}
                 <b>{users[m.sender]?.name}</b>
-                {!!users[m.sender]?.rank && (
-                  <small>{roles[users[m.sender].rank!]}</small>
-                )}
                 {m.reply_to != null &&
                   (m.reply_to === me
                     ? " вам"
