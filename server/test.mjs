@@ -423,6 +423,26 @@ try {
     reason: "Проверка",
   });
   await wait(() => !writer.s.restrictions.length);
+  const serial = candidate.s.admin.number;
+  assert(serial > founder.s.admin.number);
+  const denied = async (action, extra = {}) =>
+    assert(
+      (
+        await candidate.emitWithAck("command", {
+          type: "admin",
+          action,
+          target: writer.s.me.id,
+          reason: "Проверка",
+          ...extra,
+        })
+      ).error,
+    );
+  await denied("ban", { minutes: 5 });
+  await denied("mute", { topic: 1, minutes: 10081 });
+  await act(founder, "admin", { ...appoint, level: 3, topic: undefined });
+  await wait(() => candidate.s.admin?.level === 3);
+  assert.equal(candidate.s.admin.number, serial);
+  await denied("ban", { minutes: 43201 });
   for (const action of ["warn", "ban"]) {
     await act(candidate, "admin", {
       action,
@@ -474,6 +494,7 @@ try {
   await wait(() => !writer.s.feed.length);
   await act(restored, "topic", { topic: 0 });
 
+  await act(founder, "admin", { ...appoint, level: 2 });
   await wait(() => candidate.s.admin?.level === 2);
   await act(founder, "admin", { ...appoint, action: "suspend", hours: 1 });
   await wait(() => !candidate.s.admin);
@@ -491,6 +512,66 @@ try {
   await wait(() => candidate.s.admin?.level === 2);
   await act(founder, "admin", { ...appoint, level: 0 });
   await wait(() => !candidate.s.admin);
+  await act(founder, "admin", { ...appoint, topic: -1 });
+  await wait(() => candidate.s.admin?.scope === -1);
+  assert.equal(candidate.s.admin.number, serial);
+  await act(candidate, "admin", {
+    action: "reset",
+    field: "name",
+    target: writer.s.me.id,
+    reason: "Тест",
+  });
+  await wait(
+    () => writer.s.users[writer.s.me.id].name === "Игрок " + writer.s.me.id,
+  );
+  await act(founder, "admin", { ...appoint, level: 0 });
+  await wait(() => !candidate.s.admin);
+  const chief = await connect((await auth(vk)).token);
+  for (const action of ["game", "post", "coins", "verify"]) {
+    await act(chief, "admin", {
+      action,
+      target: writer.s.me.id,
+      mask: 5,
+      minutes: 525600,
+      reason: "Проверка",
+    });
+    await wait(() => writer.s.restrictions.some((x) => x.kind === action));
+    if (action === "game")
+      for (const kind of ["mafia", "bottle"])
+        assert.match(
+          (await writer.emitWithAck("command", { type: "join", kind })).error,
+          /Вход в игру запрещён/,
+        );
+    if (action === "post")
+      assert(
+        (
+          await chief.emitWithAck("command", {
+            type: "admin",
+            ...appoint,
+            target: writer.s.me.id,
+          })
+        ).error,
+      );
+    if (action === "coins")
+      assert.match(
+        (
+          await writer.emitWithAck("command", {
+            type: "social",
+            action: "transfer",
+            to: candidate.s.me.id,
+            amount: 1,
+            key: crypto.randomUUID(),
+          })
+        ).error,
+        /Переводы запрещены/,
+      );
+    await act(chief, "admin", {
+      action: "revoke",
+      key: writer.s.restrictions.find((x) => x.kind === action).id,
+      reason: "Проверка",
+    });
+    await wait(() => !writer.s.restrictions.length);
+  }
   console.log("Role changes and access checks OK");
   console.log("Permanent sequential account IDs OK");
   console.log(
@@ -624,7 +705,7 @@ try {
     await splash.locator("#launch").waitFor({ state: "detached" });
     assert(await splash.evaluate(() => performance.now() >= 1500));
     const banner = splash.locator("main .oc-home > .staff-banner:first-child");
-    await banner.getByText("Глава", { exact: true }).waitFor();
+    await banner.getByText("Глава #1", { exact: true }).waitFor();
     await banner.click();
     await splash.locator(".staff-panel").waitFor();
     await splash.setViewportSize({ width: 375, height: 812 });
@@ -652,6 +733,17 @@ try {
         await splash.getByPlaceholder("Никнейм или ID").fill("ID 2");
         assert.equal(await splash.locator(".staff-people button").count(), 1);
         await splash.locator(".staff-people button").first().click();
+        await splash
+          .getByText("Управление должностью", { exact: true })
+          .click();
+        await splash.getByLabel("Без привязки к чату").check();
+        assert(await splash.locator(".staff-panel select").nth(1).isDisabled());
+        await splash.locator(".staff-panel select").first().selectOption("2");
+        assert.equal(await splash.locator(".staff-panel select").count(), 1);
+        await splash
+          .locator(".staff-panel")
+          .getByText("Отмена", { exact: true })
+          .click();
         await splash.getByText("Выдать мут", { exact: true }).click();
         assert(
           await splash

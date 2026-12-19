@@ -5,15 +5,17 @@ const allow = (ok, msg = "Нет полномочий") => {
 };
 const permissions = (level, founder) => [
   "mute",
-  "hide",
-  "warn",
+  "reset",
+  ...(level >= 3
+    ? ["warn", "hide", "ban", "game", "post", "coins", "verify"]
+    : []),
   "revoke",
   "resolve",
   "take",
   "reject",
   "transfer",
-  ...(level >= 2 ? ["ban", "task"] : []),
-  ...(level >= 3 ? ["role", "suspend", "audit"] : []),
+  ...(level >= 2 ? ["audit", "task"] : []),
+  ...(level >= 3 ? ["role", "suspend"] : []),
   ...(founder ? ["deputy"] : []),
 ];
 const active = (s, now) => s && s.suspended <= now;
@@ -34,7 +36,7 @@ const archivedCases =
 export async function adminState(viewers = []) {
   const now = Date.now();
   const [staff, restrictions] = await Promise.all([
-    all("SELECT * FROM orbita.staff"),
+    all("SELECT * FROM orbita.staff JOIN orbita.staff_numbers USING(uid)"),
     all("SELECT * FROM orbita.restrictions WHERE expires>?", now),
   ]);
   const roles = new Map(staff.map((s) => [s.uid, s]));
@@ -45,7 +47,7 @@ export async function adminState(viewers = []) {
           "SELECT c.* FROM orbita.staff_cases c WHERE c.closed=0 ORDER BY c.stamp",
         ),
         all(
-          "SELECT l.id,l.actor,l.target,l.stamp,CASE WHEN p.id IS NULL THEN l.action ELSE 'revoke_'||p.kind END AS action,CASE WHEN p.id IS NULL THEN l.detail ELSE substr(l.detail,40) END AS detail FROM orbita.staff_log l LEFT JOIN orbita.restrictions p ON l.action='revoke' AND p.id=substr(l.detail,1,36) AND p.target=l.target ORDER BY l.stamp DESC LIMIT 100",
+          "SELECT lr.rank,n.number,l.id,l.actor,l.target,l.stamp,CASE WHEN p.id IS NULL THEN l.action ELSE 'revoke_'||p.kind END AS action,CASE WHEN p.id IS NULL THEN l.detail ELSE substr(l.detail,40) END AS detail FROM orbita.staff_log l LEFT JOIN orbita.log_roles lr ON lr.entry=l.id LEFT JOIN orbita.staff_numbers n ON n.uid=l.actor LEFT JOIN orbita.restrictions p ON l.action='revoke' AND p.id=substr(l.detail,1,36) AND p.target=l.target ORDER BY l.stamp DESC LIMIT 100",
         ),
         all(archivedCases + " ORDER BY c.stamp DESC LIMIT 100"),
         all(
@@ -65,7 +67,13 @@ export async function adminState(viewers = []) {
   const records = new Map();
   if (focus.length) {
     const ids = focus.map(() => "?").join(",");
-    const [oldCases, oldPenalties] = await Promise.all([
+    const [photos, oldCases, oldPenalties] = await Promise.all([
+      all(
+        "SELECT uid,pic,slot FROM orbita.pictures WHERE slot>0 AND uid IN (" +
+          ids +
+          ") ORDER BY slot",
+        ...focus,
+      ),
       all(
         archivedCases +
           " AND c.kind='report' AND c.target IN (" +
@@ -83,6 +91,7 @@ export async function adminState(viewers = []) {
     ]);
     for (const target of focus)
       records.set(target, {
+        photos: photos.filter((x) => x.uid === target),
         reports: oldCases.filter((x) => x.target === target),
         expired: oldPenalties.filter((x) => x.target === target),
       });
@@ -98,17 +107,21 @@ export async function adminState(viewers = []) {
       admin: {
         ...s,
         permissions: permissions(s.level, s.is_founder),
-        staff: staff.map(({ uid, level, scope, suspended, is_founder }) => ({
-          uid,
-          level,
-          scope,
-          suspended,
-          is_founder,
-        })),
+        staff: staff.map(
+          ({ uid, level, scope, suspended, is_founder, number }) => ({
+            number,
+            uid,
+            level,
+            scope,
+            suspended,
+            is_founder,
+          }),
+        ),
         queue,
         record: extra
           ? {
               id: review,
+              photos: extra.photos,
               reports: extra.reports.filter((c) => canHandle(c, s, roles)),
               expired: extra.expired.filter(
                 (x) =>
@@ -122,7 +135,10 @@ export async function adminState(viewers = []) {
           (x) => x.actor === id || (roles.get(x.actor)?.level || 0) < s.level,
         ),
 
-        history: history.filter((x) => s.level >= 3 || x.actor === id),
+        history: history.filter(
+          (x) =>
+            s.level >= 3 || (s.level === 2 ? x.rank === 1 : x.actor === id),
+        ),
         penalties: restrictions.filter(
           (x) => x.actor === id || (roles.get(x.actor)?.level || 0) < s.level,
         ),
@@ -154,7 +170,11 @@ export async function manage(
   const now = Date.now(),
     action = b.action;
   const roles = new Map(
-    (await all("SELECT * FROM orbita.staff")).map((x) => [x.uid, x]),
+    (
+      await all(
+        "SELECT * FROM orbita.staff JOIN orbita.staff_numbers USING(uid)",
+      )
+    ).map((x) => [x.uid, x]),
   );
   const s = roles.get(id);
   const reason =
@@ -260,6 +280,10 @@ export async function manage(
     await alert(
       target,
       {
+        post: "Запрет на должность отменён",
+        game: "Запрет на игры отменён",
+        verify: "Запрет на верификацию отменён",
+        coins: "Запрет на переводы отменён",
         warn: "Предупреждение отменено",
         mute: "Мут отменён",
         ban: "Блокировка отменена",
@@ -269,7 +293,7 @@ export async function manage(
     );
   } else {
     allow(reason, "Укажите причину");
-    const scoped = s.level >= 3 || s.scope === b.topic;
+    const scoped = s.level >= 2 || s.scope === -1 || s.scope === b.topic;
     if (action === "hide") {
       allow(scoped && Number.isInteger(b.topic) && topics[b.topic]);
       target = await publicAuthor(b.topic, b.messageId);
@@ -295,7 +319,17 @@ export async function manage(
             b.level >= 0 &&
             (b.level < s.level || (s.is_founder && b.level === 4)),
         );
-        allow(Number.isInteger(b.topic) && topics[b.topic]);
+        const scope = b.level === 1 ? b.topic : -1;
+        allow(scope === -1 || (Number.isInteger(scope) && topics[scope]));
+        if (b.level === 1 || b.level === 2)
+          allow(
+            !(await one(
+              "SELECT 1 FROM orbita.restrictions WHERE target=? AND kind='post' AND expires>?",
+              target,
+              now,
+            )),
+            "Запрещено назначение на должность",
+          );
         if (!b.level) {
           allow(t);
           await run("DELETE FROM orbita.staff WHERE uid=?", target);
@@ -304,7 +338,7 @@ export async function manage(
             "INSERT INTO orbita.staff(uid,level,scope,appointed) VALUES(?,?,?,?) ON CONFLICT(uid) DO UPDATE SET level=excluded.level,scope=excluded.scope,appointed=excluded.appointed",
             target,
             b.level,
-            b.topic,
+            scope,
             now,
           );
         detail =
@@ -312,7 +346,7 @@ export async function manage(
           " → " +
           b.level +
           " · " +
-          topics[b.topic] +
+          (topics[scope] || "Без привязки") +
           " · " +
           reason;
         await alert(target, "Изменение должности · " + detail);
@@ -348,6 +382,120 @@ export async function manage(
         );
         detail = topics[b.topic] + " №" + b.messageId + " · " + reason;
         break;
+      case "reset": {
+        const field = b.field;
+        allow(["photo", "name", "cover", "bio"].includes(field));
+        if (field === "name")
+          await run(
+            "UPDATE orbita.account SET name=? WHERE id=?",
+            "Игрок " + target,
+            target,
+          );
+        if (field === "bio")
+          await run("UPDATE orbita.account SET bio='' WHERE id=?", target);
+        if (field === "cover") {
+          await run(
+            "DELETE FROM orbita.pictures WHERE uid=? AND slot=0",
+            target,
+          );
+          await run(
+            "UPDATE orbita.profile_data SET cover=NULL WHERE uid=?",
+            target,
+          );
+        }
+        if (field === "photo") {
+          if (b.pic) {
+            const row = await one(
+              "SELECT slot FROM orbita.pictures WHERE uid=? AND pic=? AND slot>0",
+              target,
+              b.pic,
+            );
+            allow(row, "Фото уже изменено");
+            await run(
+              "DELETE FROM orbita.pictures WHERE uid=? AND pic=?",
+              target,
+              b.pic,
+            );
+            if (row.slot === 1)
+              await run(
+                "UPDATE orbita.pictures SET slot=1 WHERE uid=? AND slot=(SELECT MIN(slot) FROM orbita.pictures WHERE uid=? AND slot>0)",
+                target,
+                target,
+              );
+          } else
+            await run(
+              "UPDATE orbita.profile_data SET photo='' WHERE uid=?",
+              target,
+            );
+        }
+        detail =
+          { name: "Ник", bio: "О себе", photo: "Фото", cover: "Обложка" }[
+            field
+          ] +
+          " · " +
+          reason;
+        await alert(target, "Сброс профиля · " + detail);
+        break;
+      }
+      case "game":
+      case "post":
+      case "coins":
+      case "verify": {
+        const game = action === "game";
+        if (game)
+          allow(
+            Number.isInteger(b.mask) &&
+              b.mask >= 1 &&
+              b.mask <= 7 &&
+              Number.isSafeInteger(b.minutes) &&
+              b.minutes >= 5 &&
+              b.minutes <= 525600,
+            "Проверьте игры и срок",
+          );
+        const expires = game ? now + b.minutes * 60000 : 8640000000000000;
+        allow(
+          !(await one(
+            "SELECT 1 FROM orbita.restrictions WHERE target=? AND kind=? AND expires>? AND (topic & ?)<>0",
+            target,
+            action,
+            now,
+            game ? b.mask : -1,
+          )),
+          "Запрет уже действует",
+        );
+        await run(
+          "INSERT INTO orbita.restrictions VALUES(?,?,?,?,?,?,?,?)",
+          randomUUID(),
+          id,
+          target,
+          action,
+          game ? b.mask : -1,
+          expires,
+          reason,
+          now,
+        );
+        detail =
+          (game
+            ? ["Бутылочка", "Стрелы", "Мафия"]
+                .filter((_, i) => b.mask & (1 << i))
+                .join(", ") +
+              " · " +
+              b.minutes +
+              " мин · "
+            : "") + reason;
+        await alert(
+          target,
+          {
+            game: "Запрет на игры",
+            post: "Запрет на должность",
+            coins: "Запрет на переводы",
+            verify: "Запрет на верификацию",
+          }[action] +
+            " · " +
+            detail,
+        );
+        break;
+      }
       case "warn":
       case "mute":
       case "ban": {
@@ -390,14 +538,7 @@ export async function manage(
           await alert(target, "Предупреждение · " + reason);
           break;
         }
-        const max =
-          s.level === 4
-            ? 876000
-            : action === "ban" && s.level === 3
-              ? 8760
-              : s.level === 1
-                ? 24
-                : 720;
+        const max = [0, 24, 168, 720, 876000][s.level];
         const minutes =
           b.minutes === undefined
             ? Number.isSafeInteger(b.hours)
@@ -446,13 +587,15 @@ export async function manage(
         allow(false);
     }
   }
+  const entry = randomUUID();
   await run(
     "INSERT INTO orbita.staff_log(id,actor,action,target,detail,stamp) VALUES(?,?,?,?,?,?)",
-    randomUUID(),
+    entry,
     id,
     logged,
     target,
     detail,
     now,
   );
+  await run("INSERT INTO orbita.log_roles VALUES(?,?)", entry, s.level);
 }

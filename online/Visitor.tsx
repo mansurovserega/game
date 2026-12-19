@@ -155,7 +155,9 @@ export function Visitor({ data, who, go, open, cmd, face, logout }: Props) {
           ID: {who}
         </button>
         {u.rank && (
-          <strong className={"level" + u.rank}>{roles[u.rank]}</strong>
+          <strong className={"level" + u.rank}>
+            {roles[u.rank]} #{u.staffNumber}
+          </strong>
         )}
         <button aria-label="Действия с профилем" onClick={() => show("menu")}>
           <EllipsisVertical />

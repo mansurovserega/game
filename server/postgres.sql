@@ -85,3 +85,18 @@ CREATE TABLE IF NOT EXISTS pictures(pic TEXT PRIMARY KEY,uid INTEGER REFERENCES 
 CREATE INDEX IF NOT EXISTS picture_owner ON pictures(uid);
 
 CREATE TABLE IF NOT EXISTS app_controls(setting TEXT PRIMARY KEY,paused INTEGER NOT NULL);
+
+CREATE TABLE IF NOT EXISTS staff_numbers(number SERIAL PRIMARY KEY,uid INTEGER UNIQUE NOT NULL REFERENCES account(id));
+INSERT INTO staff_numbers(uid) SELECT uid FROM staff WHERE uid NOT IN (SELECT uid FROM staff_numbers) ORDER BY appointed,uid;
+CREATE TABLE IF NOT EXISTS log_roles(entry TEXT PRIMARY KEY REFERENCES staff_log(id),rank INTEGER NOT NULL);
+
+CREATE OR REPLACE FUNCTION orbita.allocate_staff_number() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+IF NOT EXISTS(SELECT 1 FROM orbita.staff_numbers WHERE uid=NEW.uid) THEN INSERT INTO orbita.staff_numbers(uid) VALUES(NEW.uid); END IF;
+RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS number_staff ON staff;
+CREATE TRIGGER number_staff AFTER INSERT ON staff FOR EACH ROW EXECUTE FUNCTION orbita.allocate_staff_number();
+CREATE OR REPLACE FUNCTION orbita.lock_staff_number() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Permanent staff number'; END $$;
+DROP TRIGGER IF EXISTS permanent_staff_number ON staff_numbers;
+CREATE TRIGGER permanent_staff_number BEFORE UPDATE OR DELETE ON staff_numbers FOR EACH ROW EXECUTE FUNCTION orbita.lock_staff_number();

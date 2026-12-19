@@ -47,6 +47,7 @@ type User = {
   photo?: string;
   color?: string;
   rank?: number;
+  staffNumber?: number;
   id: number;
   name: string;
   gender: string;

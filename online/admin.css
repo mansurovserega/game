@@ -293,3 +293,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.staff-panel label.staff-unbound {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.staff-panel .staff-unbound input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}

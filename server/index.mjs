@@ -120,7 +120,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "staff-simplified-1" });
+    res.json({ ok: true, database, release: "staff-permissions-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -193,7 +193,7 @@ async function vkSession(
   }
   if (profile && String(profile.id) === user && photoURL(profile.photo))
     await run(
-      "INSERT INTO orbita.profile_data(uid,photo) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET photo=excluded.photo",
+      "INSERT INTO orbita.profile_data(uid,photo) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET photo=excluded.photo WHERE profile_data.photo IS NULL OR profile_data.photo<>''",
       a.id,
       photoURL(profile.photo),
     );
@@ -388,7 +388,9 @@ function snapshot(c, users, present, top, details, feeds, access, visibility) {
           (x) =>
             x.data.inChat &&
             !hidden.has(x.data.uid) &&
-            (admin.level >= 3 || admin.scope === x.data.topic),
+            (admin.level >= 2 ||
+              admin.scope === -1 ||
+              admin.scope === x.data.topic),
         )
         .map((x) => [x.data.uid, x.data.topic]),
     );
@@ -474,7 +476,11 @@ function broadcast() {
           }),
         );
         for (const s of access.staff)
-          if (users[s.uid]) users[s.uid].rank = s.level;
+          if (users[s.uid])
+            Object.assign(users[s.uid], {
+              rank: s.level,
+              staffNumber: s.number,
+            });
         const states = new Map(pairs),
           feeds = new Map(channels);
         for (const c of sockets)
@@ -547,6 +553,23 @@ async function command(c, b) {
       now,
     );
     check(!limits.some((x) => x.kind === "ban"), "Аккаунт заблокирован");
+    if (b.type === "social" && b.action === "transfer")
+      check(!limits.some((x) => x.kind === "coins"), "Переводы запрещены");
+    if (["join", "watch", "rent", "sit"].includes(b.type)) {
+      const kind = b.type === "sit" ? r?.kind : b.kind;
+      const bit =
+        kind === "bottle"
+          ? 1
+          : kind === "arrows"
+            ? 2
+            : kind === "mafia"
+              ? 4
+              : 0;
+      check(
+        !limits.some((x) => x.kind === "game" && x.topic & bit),
+        "Вход в игру запрещён",
+      );
+    }
     if (b.type === "message" && other == null)
       check(
         !limits.some(

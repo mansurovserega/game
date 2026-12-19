@@ -53,3 +53,11 @@ CREATE TABLE IF NOT EXISTS pictures(pic TEXT PRIMARY KEY,uid INTEGER REFERENCES 
 CREATE INDEX IF NOT EXISTS picture_owner ON pictures(uid);
 
 CREATE TABLE IF NOT EXISTS app_controls(setting TEXT PRIMARY KEY,paused INTEGER NOT NULL);
+
+CREATE TABLE IF NOT EXISTS staff_numbers(number INTEGER PRIMARY KEY AUTOINCREMENT,uid INTEGER UNIQUE NOT NULL REFERENCES account(id));
+INSERT INTO staff_numbers(uid) SELECT uid FROM staff WHERE uid NOT IN (SELECT uid FROM staff_numbers) ORDER BY appointed,uid;
+CREATE TABLE IF NOT EXISTS log_roles(entry TEXT PRIMARY KEY REFERENCES staff_log(id),rank INTEGER NOT NULL);
+
+CREATE TRIGGER IF NOT EXISTS number_staff AFTER INSERT ON staff WHEN NOT EXISTS(SELECT 1 FROM staff_numbers WHERE uid=NEW.uid) BEGIN INSERT INTO staff_numbers(uid) VALUES(NEW.uid); END;
+CREATE TRIGGER IF NOT EXISTS permanent_staff_number BEFORE UPDATE ON staff_numbers BEGIN SELECT RAISE(ABORT,'Permanent staff number'); END;
+CREATE TRIGGER IF NOT EXISTS keep_staff_number BEFORE DELETE ON staff_numbers BEGIN SELECT RAISE(ABORT,'Permanent staff number'); END;

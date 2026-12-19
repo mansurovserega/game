@@ -28,6 +28,15 @@ const descriptions = [
   "Управление проектом",
 ];
 const actions: Record<string, string> = {
+  reset: "Сброс профиля",
+  game: "Запрет на игры",
+  post: "Запрет на должность",
+  coins: "Запрет на переводы коинов",
+  verify: "Запрет на верификацию",
+  revoke_game: "Отмена запрета на игры",
+  revoke_post: "Отмена запрета на должность",
+  revoke_coins: "Отмена запрета на переводы",
+  revoke_verify: "Отмена запрета на верификацию",
   take: "Взято на рассмотрение",
   reject: "Без наказания",
   configure: "Настройки",
@@ -56,6 +65,7 @@ const kinds: Record<string, string> = {
   transfer: "Переданное нарушение",
 };
 type Staff = {
+  number: number;
   uid: number;
   level: number;
   scope: number;
@@ -77,7 +87,12 @@ export type Admin = Staff & {
   count: number;
   staffOnline: number;
   chats: Record<number, number>;
-  record?: { id: number; reports: Admin["queue"]; expired: Penalty[] };
+  record?: {
+    photos: { pic: string; slot: number }[];
+    id: number;
+    reports: Admin["queue"];
+    expired: Penalty[];
+  };
   expired: Penalty[];
   past: Admin["queue"];
   staff: Staff[];
@@ -96,6 +111,8 @@ export type Admin = Staff & {
   }[];
   history: {
     id: string;
+    rank?: number;
+    number?: number;
     actor: number;
     action: string;
     target: number;
@@ -108,7 +125,10 @@ export function Banner({ admin: a, open }: { admin: Admin; open: () => void }) {
     <button className={"staff-banner level" + a.level} onClick={open}>
       <ShieldCheck size={26} />
       <span>
-        Административная панель<strong>{roles[a.level]}</strong>
+        Административная панель
+        <strong>
+          {roles[a.level]} #{a.number}
+        </strong>
         <small>{descriptions[a.level]}</small>
       </span>
       {a.count > 0 && (
@@ -125,7 +145,7 @@ export function Restrictions({ data, cmd }: Props) {
       {data.restrictions.map((p) => (
         <section key={p.id}>
           <strong>
-            {actions[p.kind]} · {data.topics[p.topic] || "Все разделы"}
+            {actions[p.kind]} · {area(p, data)}
           </strong>
           <p>{p.reason}</p>
           <small>
@@ -148,13 +168,19 @@ export function Restrictions({ data, cmd }: Props) {
   );
 }
 const modules = [
-  ["cases", "Жалобы", "Разбор обращений", Flag, "resolve"],
-  ["people", "Пользователи", "Поиск и управление", Users, "warn"],
+  ["cases", "Жалобы", "Разбор обращений", Flag, "audit"],
+  ["people", "Пользователи", "Поиск и управление", Users, "reset"],
   ["penalties", "Наказания", "Действующие и история", Gavel, "mute"],
   ["team", "Администрация", "Управление составом", Shield, "role"],
   ["log", "Журнал действий", "История действий", History, "audit"],
   ["options", "Настройки", "Технические работы", Settings, "deputy"],
 ] as const;
+const games = ["Бутылочка", "Стрелы", "Мафия"];
+function area(p: Penalty, data: State) {
+  return p.kind === "game"
+    ? games.filter((_, i) => p.topic & (1 << i)).join(", ")
+    : data.topics[p.topic] || "Все разделы";
+}
 const durations = [5, 15, 30, 60, 180, 720, 1440, 10080, 43200];
 const format = (stamp: number) =>
   new Date(stamp).toLocaleString("ru", {
@@ -198,6 +224,11 @@ export function Panel({
     [reason, R] = useState(""),
     [role, L] = useState(1),
     [hours, H] = useState(24),
+    [free, F] = useState(false),
+    [mask, G] = useState(0),
+    [filter, V] = useState(""),
+    [rankFilter, Z] = useState(0),
+    [operation, O] = useState(""),
     [limit, more] = useState(42);
   const { view, id = 0, key } = stack[stack.length - 1];
   const maintenance = () =>
@@ -217,12 +248,20 @@ export function Panel({
     R("");
     more(42);
     M(60);
+    F(false);
+    G(0);
     L(1);
     H(24);
     const channel = key ? a.queue.find((x) => x.id === key)?.topic : undefined;
     const preferred =
       channel != null && channel >= 0 ? channel : (a.chats[id || 0] ?? a.scope);
-    T(a.level >= 3 ? preferred : a.scope);
+    T(
+      view === "roles"
+        ? 0
+        : a.level >= 2 || a.scope === -1
+          ? Math.max(0, preferred)
+          : a.scope,
+    );
     set((prev) => [...(root ? [] : prev), { view, id, key }]);
   };
   const home = () => go("home", 0, undefined, true);
@@ -266,6 +305,7 @@ export function Panel({
         user: "Управление пользователем",
         case: "Обращение",
         mute: "Выдать мут",
+        game: "Запрет на игры",
         ban: "Заблокировать аккаунт",
         roles: "Управление должностью",
         past: "История жалоб",
@@ -352,7 +392,7 @@ export function Panel({
         <section key={x.id}>
           {link(x.target)}
           <b>
-            {actions[x.kind]} · {data.topics[x.topic] || "Все разделы"}
+            {actions[x.kind]} · {area(x, data)}
           </b>
           <p>{x.reason}</p>
           <small>
@@ -379,19 +419,21 @@ export function Panel({
   const punish = (target: number, k?: string) =>
     lower(target) && (
       <div className="staff-buttons">
-        <button
-          disabled={busy}
-          onClick={() =>
-            submit(
-              "warn",
-              { target, caseId: k },
-              undefined,
-              k ? () => go("cases", 0, undefined, true) : undefined,
-            )
-          }
-        >
-          Выдать предупреждение
-        </button>
+        {can("warn") && (
+          <button
+            disabled={busy}
+            onClick={() =>
+              submit(
+                "warn",
+                { target, caseId: k },
+                undefined,
+                k ? () => go("cases", 0, undefined, true) : undefined,
+              )
+            }
+          >
+            Выдать предупреждение
+          </button>
+        )}
         <button onClick={() => go("mute", target, k)}>Выдать мут</button>
         {can("ban") && (
           <button className="danger" onClick={() => go("ban", target, k)}>
@@ -402,7 +444,7 @@ export function Panel({
     );
   const topics = data.topics.map(
     (name, i) =>
-      (a.level >= 3 || a.scope === i) && (
+      (a.level >= 2 || a.scope === -1 || a.scope === i) && (
         <option key={i} value={i}>
           {name}
         </option>
@@ -457,7 +499,7 @@ export function Panel({
               <div>
                 <b>{me.name}</b>
                 <small>
-                  {roles[a.level]} · ID {a.uid}
+                  {roles[a.level]} #{a.number} · ID {a.uid}
                 </small>
               </div>
               <span>● На связи</span>
@@ -631,6 +673,75 @@ export function Panel({
             </div>
             {punish(id)}
             {lower(id) && (
+              <>
+                <details>
+                  <summary>Сброс данных профиля</summary>
+                  <div className="staff-buttons">
+                    {[
+                      ["name", "Ник"],
+                      ["cover", "Обложка"],
+                      ["bio", "О себе"],
+                    ].map(([field, title]) => (
+                      <button
+                        key={field}
+                        onClick={() => submit("reset", { target: id, field })}
+                      >
+                        {title}
+                      </button>
+                    ))}
+                    {record?.photos.map((x) => (
+                      <button
+                        key={x.pic}
+                        onClick={() =>
+                          submit("reset", {
+                            target: id,
+                            field: "photo",
+                            pic: x.pic,
+                          })
+                        }
+                      >
+                        <img
+                          width="42"
+                          height="42"
+                          src={"/api/photo/" + x.pic}
+                        />
+                        {x.slot === 1
+                          ? "Основная фотография"
+                          : "Фото " + x.slot}
+                      </button>
+                    ))}
+                    {record && !record.photos.length && u[id].photo && (
+                      <button
+                        onClick={() =>
+                          submit("reset", { target: id, field: "photo" })
+                        }
+                      >
+                        Основная фотография VK
+                      </button>
+                    )}
+                  </div>
+                </details>
+                {can("game") && (
+                  <details>
+                    <summary>Дополнительные запреты</summary>
+                    <div className="staff-buttons">
+                      <button onClick={() => go("game", id)}>
+                        Запрет на игры
+                      </button>
+                      {["post", "coins", "verify"].map((action) => (
+                        <button
+                          key={action}
+                          onClick={() => submit(action, { target: id })}
+                        >
+                          {actions[action]} · до отмены
+                        </button>
+                      ))}
+                    </div>
+                  </details>
+                )}
+              </>
+            )}
+            {lower(id) && (
               <div className="staff-buttons">
                 <button onClick={() => submit("transfer", { target: id })}>
                   Передать выше
@@ -651,9 +762,24 @@ export function Panel({
         )}
         {view === "record" && punishments(penalties)}
         {view === "past" && tickets(cases)}
-        {(view === "mute" || view === "ban") && (
+        {(view === "mute" || view === "ban" || view === "game") && (
           <>
             <h3>{person(id)}</h3>
+            {view === "game" && (
+              <div className="staff-buttons">
+                {games.map((x, i) => (
+                  <button
+                    key={x}
+                    aria-pressed={!!(mask & (1 << i))}
+                    onClick={() => G(mask ^ (1 << i))}
+                  >
+                    {mask & (1 << i) ? "✓ " : ""}
+                    {x}
+                  </button>
+                ))}
+                <button onClick={() => G(7)}>Все игры</button>
+              </div>
+            )}
             {view === "mute" && (
               <label>
                 Область действия
@@ -665,8 +791,15 @@ export function Panel({
             )}
             <h3>Срок наказания</h3>
             <div className="staff-times">
-              {[...durations, ...(a.level === 4 ? [0] : [])]
-                .filter((x) => a.level > 1 || x <= 1440)
+              {[
+                ...durations,
+                ...(view === "game"
+                  ? [129600, 259200, 525600]
+                  : a.level === 4
+                    ? [0]
+                    : []),
+              ]
+                .filter((x) => x <= [0, 1440, 10080, 525600, 525600][a.level])
                 .map((x) => (
                   <button
                     key={x}
@@ -690,11 +823,11 @@ export function Panel({
             </small>
             <button
               className="primary"
-              disabled={busy || !reason.trim()}
+              disabled={busy || !reason.trim() || (view === "game" && !mask)}
               onClick={() =>
                 submit(
                   view,
-                  { target: id, minutes, topic, caseId: key },
+                  { target: id, minutes, topic, mask, caseId: key },
                   reason,
                   () => go(key ? "cases" : "penalties", 0, undefined, true),
                 )
@@ -719,17 +852,45 @@ export function Panel({
                 )}
               </select>
             </label>
-            <label>
-              Чат
-              <select value={topic} onChange={(e) => T(+e.target.value)}>
-                {topics}
-              </select>
-            </label>
+            {role === 1 && (
+              <>
+                <label>
+                  Чат
+                  <select
+                    disabled={free}
+                    value={topic}
+                    onChange={(e) => T(+e.target.value)}
+                  >
+                    {topics}
+                  </select>
+                </label>
+                <label className="staff-unbound">
+                  <input
+                    type="checkbox"
+                    checked={free}
+                    onChange={(e) => F(e.target.checked)}
+                  />
+                  Без привязки к чату
+                </label>
+              </>
+            )}
             <button
-              onClick={() => submit("role", { target: id, topic, level: role })}
+              onClick={() =>
+                submit(
+                  "role",
+                  {
+                    target: id,
+                    topic: role === 1 ? (free ? -1 : topic) : undefined,
+                    level: role,
+                  },
+                  role ? "Назначить · " + roles[role] : "Снять с должности",
+                  () => go("team", 0, undefined, true),
+                )
+              }
             >
-              Изменить должность
+              {role ? "Выдать" : "Снять с должности"}
             </button>
+            <button onClick={() => set(stack.slice(0, -1))}>Отмена</button>
             {member(id) && (
               <>
                 <label>
@@ -768,12 +929,12 @@ export function Panel({
               <section key={x.uid}>
                 {link(x.uid)}
                 <small>
-                  {roles[x.level]} ·{" "}
+                  {roles[x.level]} #{x.number} ·{" "}
                   {x.suspended > data.now
                     ? "Отстранён"
-                    : x.level >= 3
+                    : x.level >= 2
                       ? "Все чаты"
-                      : data.topics[x.scope]}
+                      : data.topics[x.scope] || "Без привязки"}
                 </small>
               </section>
             ))}
@@ -800,31 +961,69 @@ export function Panel({
         )}
         {view === "log" && (
           <>
-            {!a.history.length && <p>Записей нет</p>}
-            {a.history.map((h) => (
-              <section key={h.id}>
-                <small>
-                  {format(h.stamp)} · {person(h.actor)}
-                </small>
-                <b>
-                  {(
-                    {
-                      warn: "Выдал предупреждение",
-                      mute: "Выдал мут",
-                      ban: "Заблокировал аккаунт",
-                    } as Record<string, string>
-                  )[h.action] || actions[h.action]}{" "}
-                  · {person(h.target)}
-                </b>
-                <p>{h.detail}</p>
-              </section>
-            ))}
+            {a.level >= 3 ? (
+              <>
+                <input
+                  placeholder="Сотрудник, номер # или ID"
+                  value={filter}
+                  onChange={(e) => V(e.target.value)}
+                />
+                <select value={rankFilter} onChange={(e) => Z(+e.target.value)}>
+                  <option value={0}>Все должности</option>
+                  {roles.slice(1).map((r, i) => (
+                    <option value={i + 1} key={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+                <select value={operation} onChange={(e) => O(e.target.value)}>
+                  <option value="">Все действия</option>
+                  {[...new Set(a.history.map((h) => h.action))].map((k) => (
+                    <option key={k} value={k}>
+                      {actions[k] || k}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : (
+              a.level === 2 && <p>Только действия модераторов</p>
+            )}
+            {a.history
+              .filter(
+                (h) =>
+                  (!operation || h.action === operation) &&
+                  (!rankFilter || rankFilter === h.rank) &&
+                  (!filter ||
+                    "#" + h.number === filter ||
+                    person(h.actor)
+                      .toLowerCase()
+                      .includes(filter.toLowerCase())),
+              )
+              .map((h) => (
+                <section key={h.id}>
+                  <small>
+                    {format(h.stamp)} · {person(h.actor)}{" "}
+                    {h.rank && roles[h.rank]} {h.number && "#" + h.number}
+                  </small>
+                  <b>
+                    {(
+                      {
+                        warn: "Выдал предупреждение",
+                        mute: "Выдал мут",
+                        ban: "Заблокировал аккаунт",
+                      } as Record<string, string>
+                    )[h.action] || actions[h.action]}{" "}
+                    · {person(h.target)}
+                  </b>
+                  <p>{h.detail}</p>
+                </section>
+              ))}
           </>
         )}
       </div>
       <nav aria-label="Разделы администрации">
         {nav
-          .filter(([k]) => k !== "log" || can("audit"))
+          .filter(([k]) => !["log", "cases"].includes(k) || can("audit"))
           .map(([k, label, Icon]) => (
             <button
               key={k}
