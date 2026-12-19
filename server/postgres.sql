@@ -51,3 +51,23 @@ ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to INTEGER REFERENCES accoun
 ALTER TABLE topic_messages ADD COLUMN IF NOT EXISTS reply_to INTEGER REFERENCES account(id);
 
 ALTER TABLE chat_reports ADD COLUMN IF NOT EXISTS reason TEXT;
+CREATE TABLE IF NOT EXISTS staff(uid INTEGER PRIMARY KEY REFERENCES account(id),level INTEGER NOT NULL CHECK(level BETWEEN 1 AND 4),is_founder INTEGER NOT NULL DEFAULT 0, suspended BIGINT NOT NULL DEFAULT 0, scope INTEGER NOT NULL DEFAULT 0, appointed BIGINT NOT NULL, CHECK(is_founder=0 OR level=4));
+CREATE TABLE IF NOT EXISTS staff_log(id TEXT PRIMARY KEY,actor INTEGER NOT NULL,action TEXT NOT NULL,target INTEGER NOT NULL,detail TEXT NOT NULL,stamp BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS staff_cases(id TEXT PRIMARY KEY,kind TEXT NOT NULL,author INTEGER NOT NULL,target INTEGER NOT NULL,assignee INTEGER NOT NULL DEFAULT 0,topic INTEGER NOT NULL DEFAULT -1,message_id BIGINT,body TEXT NOT NULL,stamp BIGINT NOT NULL,closed INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS restrictions(id TEXT PRIMARY KEY,actor INTEGER NOT NULL,target INTEGER NOT NULL,kind TEXT NOT NULL,topic INTEGER NOT NULL,expires BIGINT NOT NULL,reason TEXT NOT NULL,stamp BIGINT NOT NULL);
+CREATE INDEX IF NOT EXISTS restriction_user ON restrictions(target,expires);
+CREATE TABLE IF NOT EXISTS hidden_posts(topic INTEGER NOT NULL,message_id BIGINT NOT NULL,stamp BIGINT NOT NULL,PRIMARY KEY(topic,message_id));
+INSERT INTO staff_cases(id,kind,author,target,topic,message_id,body,stamp)
+SELECT 'report-'||r.reporter||'-'||r.topic||'-'||r.message_id,'report',r.reporter,COALESCE(m.sender,t.sender),r.topic,r.message_id,COALESCE(r.reason,'Жалоба'),r.stamp
+FROM chat_reports r LEFT JOIN messages m ON r.topic=0 AND m.id=r.message_id AND m.recipient IS NULL LEFT JOIN topic_messages t ON t.topic=r.topic AND t.id=r.message_id WHERE COALESCE(m.sender,t.sender) IS NOT NULL ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS staff_migrations(name TEXT PRIMARY KEY);
+WITH initial AS (INSERT INTO staff_migrations VALUES ('orbita-founder') ON CONFLICT DO NOTHING RETURNING name)
+INSERT INTO staff(uid,level,is_founder,appointed) SELECT id,4,1,EXTRACT(EPOCH FROM now())*1000 FROM account,initial WHERE id=1 ON CONFLICT DO NOTHING;
+CREATE OR REPLACE FUNCTION orbita.protect_founder() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF OLD.is_founder=1 THEN RAISE EXCEPTION 'protected founder'; END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS protect_founder ON staff;
+CREATE TRIGGER protect_founder BEFORE UPDATE OR DELETE ON staff FOR EACH ROW EXECUTE FUNCTION orbita.protect_founder();

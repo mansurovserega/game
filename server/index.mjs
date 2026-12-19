@@ -1,3 +1,4 @@
+import { adminState, manage, reportCase } from "./admin.mjs";
 import { installVkAuth } from "./vk-auth.mjs";
 import { directory } from "./lobbies.mjs";
 import express from "express";
@@ -101,7 +102,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "report-reasons-1" });
+    res.json({ ok: true, database, release: "staff-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -208,6 +209,7 @@ app.post(
     }
   },
 );
+app.use(["/admin", "/api/admin"], (_, res) => res.sendStatus(403));
 app.use(express.static("dist", { index: "index.html", dotfiles: "deny" }));
 const server = createServer(app);
 const io = new Server(server, {
@@ -249,7 +251,7 @@ const personalQueries = {
   me: "SELECT id,balance,day,streak,birthday,tutorial FROM orbita.account LEFT JOIN orbita.onboarding ON uid=id WHERE id=?",
   friends: "SELECT * FROM orbita.friends WHERE sender=? OR recipient=?",
   messages:
-    "SELECT * FROM (SELECT * FROM orbita.messages WHERE recipient IS NULL ORDER BY id DESC LIMIT 50) general UNION ALL SELECT * FROM (SELECT * FROM orbita.messages WHERE (sender=? AND recipient IS NOT NULL) OR recipient=? ORDER BY id DESC LIMIT 200) personal ORDER BY id",
+    "SELECT * FROM (SELECT * FROM orbita.messages WHERE recipient IS NULL AND id NOT IN (SELECT message_id FROM orbita.hidden_posts WHERE topic=0) ORDER BY id DESC LIMIT 50) general UNION ALL SELECT * FROM (SELECT * FROM orbita.messages WHERE (sender=? AND recipient IS NOT NULL) OR recipient=? ORDER BY id DESC LIMIT 200) personal ORDER BY id",
   alerts: "SELECT * FROM orbita.alerts WHERE uid=? ORDER BY id DESC LIMIT 100",
   ledger:
     "SELECT label,amount,stamp FROM orbita.ledger WHERE uid=? ORDER BY id DESC LIMIT 50",
@@ -276,16 +278,50 @@ async function personal(id) {
     ledger: await all(ledger, id),
   };
 }
-function snapshot(c, users, present, top, details, feeds) {
+function snapshot(c, users, present, top, details, feeds, access) {
+  const rights = access(c.data.uid);
+  const { admin } = rights;
+  const role = admin
+    ? { level: admin.level, permissions: admin.permissions, scope: admin.scope }
+    : null;
+  const key = JSON.stringify(role);
+  if (c.data.roleKey !== key) {
+    c.data.roleKey = key;
+    c.emit("admin.role.updated", role);
+  }
+
   const id = c.data.uid,
     r = roomOf(id),
     { friends } = details;
+  if (rights.restrictions.some((p) => p.kind === "ban")) {
+    c.emit("state", {
+      now: Date.now(),
+      me: details.me,
+      users: { [id]: users[id] },
+      admin: null,
+      restrictions: rights.restrictions,
+      topics,
+      topic: 0,
+      alerts: [],
+      friends: [],
+      messages: [],
+      present: [],
+      top: [],
+      ledger: [],
+      waiting: [],
+      rooms: [],
+      room: null,
+      rewards,
+    });
+    return;
+  }
   c.emit("state", {
     now: Date.now(),
     users,
     present: [...present],
     top,
     ...details,
+    ...rights,
     topics,
     topic: c.data.topic,
     feed: feeds.get(c.data.topic),
@@ -315,7 +351,8 @@ function broadcast() {
         const active = [...new Set(sockets.map((c) => c.data.topic))].filter(
           Boolean,
         );
-        const [users, top, pairs, channels] = await Promise.all([
+        const [access, users, top, pairs, channels] = await Promise.all([
+          adminState(),
           people(),
           all(
             "SELECT a.id,count(*) AS total FROM orbita.account a JOIN orbita.friends f ON f.sender=a.id JOIN orbita.friends t ON f.recipient=t.sender AND t.recipient=f.sender GROUP BY a.id ORDER BY total DESC,a.id LIMIT 20",
@@ -326,18 +363,28 @@ function broadcast() {
               topic,
               (
                 await all(
-                  "SELECT id,sender,body,stamp,reply_to FROM orbita.topic_messages WHERE topic=? ORDER BY id DESC LIMIT 50",
+                  "SELECT id,sender,body,stamp,reply_to FROM orbita.topic_messages t WHERE topic=? AND NOT EXISTS(SELECT 1 FROM orbita.hidden_posts h WHERE h.topic=t.topic AND h.message_id=t.id) ORDER BY id DESC LIMIT 50",
                   topic,
                 )
               ).reverse(),
             ]),
           ),
         ]);
+        for (const s of access.staff)
+          if (users[s.uid]) users[s.uid].rank = s.level;
         const states = new Map(pairs),
           feeds = new Map(channels);
         for (const c of sockets)
           if (c.connected)
-            snapshot(c, users, present, top, states.get(c.data.uid), feeds);
+            snapshot(
+              c,
+              users,
+              present,
+              top,
+              states.get(c.data.uid),
+              feeds,
+              access,
+            );
       });
     } catch {
       console.error("Snapshot unavailable");
@@ -388,6 +435,28 @@ async function command(c, b) {
     now = Date.now(),
     other = b.to;
   check(now < c.data.expires, "Сессия истекла");
+  if (b.type === "appeal") return manage(id, { ...b, action: "appeal" }, {});
+  if (!["logout", "leave", "seen"].includes(b.type)) {
+    const limits = await all(
+      "SELECT kind,topic FROM orbita.restrictions WHERE target=? AND expires>?",
+      id,
+      now,
+    );
+    check(!limits.some((x) => x.kind === "ban"), "Аккаунт заблокирован");
+    if (b.type === "message" && other == null)
+      check(
+        !limits.some(
+          (x) =>
+            x.kind === "mute" && (x.topic === -1 || x.topic === c.data.topic),
+        ),
+        "Отправка сообщений ограничена",
+      );
+  }
+  if (b.type === "admin") {
+    check(b.action !== "appeal");
+    return manage(id, b, { rooms, drop, alert, publicAuthor, topics });
+  }
+
   if (
     ["friend", "remove", "gift", "read"].includes(b.type) ||
     (b.type === "message" && other != null)
@@ -488,6 +557,7 @@ async function command(c, b) {
         now,
         b.reason,
       );
+      await reportCase(id, b, author, now);
       break;
     }
     case "message": {
@@ -625,6 +695,9 @@ io.on("connection", (c) => {
   });
   broadcast();
 });
+setInterval(() => {
+  if (clients().length) broadcast();
+}, 15000).unref();
 let prior = day();
 async function transaction(f) {
   const before = structuredClone(rooms);

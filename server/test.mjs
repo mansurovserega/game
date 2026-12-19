@@ -231,6 +231,9 @@ try {
   if (testURL) {
     const db = new pg.Client({ connectionString: testURL });
     await db.connect();
+    await db.query(
+      "INSERT INTO orbita.staff(uid,level,is_founder,appointed) VALUES(1,4,1,0)",
+    );
     try {
       await assert.rejects(
         db.query("UPDATE orbita.account SET id=999 WHERE id=2"),
@@ -257,6 +260,9 @@ try {
     }
   } else {
     const db = new DatabaseSync(root + "/orbita.sqlite");
+    db.exec(
+      "INSERT INTO staff(uid,level,is_founder,appointed) VALUES(1,4,1,0)",
+    );
     try {
       assert.throws(
         () => db.exec("UPDATE account SET id=999 WHERE id=2"),
@@ -298,6 +304,126 @@ try {
   assert.equal(fresh.s.users[uid].name, "Новый ник");
   assert.equal((await connect((await auth(vk)).token)).s.me.id, 1);
   assert.equal((await connect((await auth(reg(99))).token)).s.me.id, 12);
+  const founder = await connect((await auth(vk)).token);
+  assert.equal(founder.s.admin.level, 4);
+  const candidate = await connect(tokens[6]);
+  assert.equal(candidate.s.admin, null);
+  const appoint = {
+    action: "role",
+    level: 1,
+    topic: 0,
+    target: candidate.s.me.id,
+    reason: "Тест",
+  };
+  assert(
+    (
+      await candidate.emitWithAck("command", {
+        ...appoint,
+        type: "admin",
+        level: 4,
+      })
+    ).error,
+  );
+  const update = once(candidate, "admin.role.updated");
+  await act(founder, "admin", appoint);
+  assert.equal((await update)[0].level, 1);
+  await wait(() => candidate.s.admin?.level === 1);
+  assert(
+    (
+      await candidate.emitWithAck("command", {
+        ...appoint,
+        type: "admin",
+        target: 1,
+      })
+    ).error,
+  );
+  assert(
+    (
+      await candidate.emitWithAck("command", {
+        type: "admin",
+        action: "mute",
+        hours: 25,
+        topic: 0,
+        target: 3,
+        reason: "Тест",
+      })
+    ).error,
+  );
+  await act(founder, "admin", { ...appoint, action: "task" });
+  await wait(() => candidate.s.admin.count === 1);
+  await act(candidate, "admin", {
+    action: "resolve",
+    key: candidate.s.admin.queue[0].id,
+    reason: "Готово",
+  });
+  await wait(() => candidate.s.admin.count === 0);
+  await act(founder, "admin", { ...appoint, level: 2 });
+  await wait(() => candidate.s.admin.level === 2);
+  const writer = await connect(tokens[7]);
+  await act(writer, "topic", { topic: 4 });
+  await act(restored, "topic", { topic: 4 });
+  await act(writer, "message", { body: "Проверка", topic: 4 });
+  await wait(() => restored.s.feed?.length);
+  const messageId = restored.s.feed[0].id;
+  await act(restored, "report", { topic: 4, messageId, reason: "Флуд" });
+  await wait(() => candidate.s.admin.count === 1);
+  assert.equal(candidate.s.admin.queue[0].evidence, "Проверка");
+  assert.equal(founder.s.admin.count, 0);
+  await act(candidate, "admin", {
+    action: "mute",
+    target: writer.s.me.id,
+    topic: -1,
+    hours: 1,
+    reason: "Проверка",
+  });
+  await wait(() => writer.s.restrictions.length);
+  assert(
+    (
+      await writer.emitWithAck("command", {
+        type: "message",
+        body: "мут",
+        topic: 4,
+      })
+    ).error,
+  );
+  await act(writer, "appeal", {
+    key: writer.s.restrictions[0].id,
+    reason: "Ошибка",
+  });
+  await wait(() => founder.s.admin.count === 1);
+  await act(founder, "admin", {
+    action: "revoke",
+    key: writer.s.restrictions[0].id,
+    reason: "Проверка",
+  });
+  await wait(() => !writer.s.restrictions.length);
+  await act(founder, "admin", {
+    action: "hide",
+    topic: 4,
+    messageId,
+    reason: "Проверка",
+  });
+  await wait(() => !writer.s.feed.length);
+  await act(restored, "topic", { topic: 0 });
+
+  await wait(() => candidate.s.admin?.level === 2);
+  await act(founder, "admin", { ...appoint, action: "suspend", hours: 1 });
+  await wait(() => !candidate.s.admin);
+  assert(
+    (
+      await candidate.emitWithAck("command", {
+        type: "admin",
+        action: "warn",
+        reason: "test",
+        target: 3,
+      })
+    ).error,
+  );
+  await act(founder, "admin", { ...appoint, action: "suspend", hours: 0 });
+  await wait(() => candidate.s.admin?.level === 2);
+  await act(founder, "admin", { ...appoint, level: 0 });
+  await wait(() => !candidate.s.admin);
+  console.log("Role changes and access checks OK");
   console.log("Permanent sequential account IDs OK");
   console.log(
     "Network: VK fixture, 10 accounts, sessions, gifts, midnight claim, privacy, games and restart OK",
@@ -340,6 +466,11 @@ try {
     await splash.locator("main .oc-home").waitFor();
     await splash.locator("#launch").waitFor({ state: "detached" });
     assert(await splash.evaluate(() => performance.now() >= 1500));
+    const banner = splash.locator("main .oc-home > .staff-banner:first-child");
+    await banner.getByText("Глава", { exact: true }).waitFor();
+    await banner.click();
+    await splash.locator(".staff-panel").waitFor();
+    await splash.locator(".staff-panel").getByText("‹ На главную").click();
     await splash.setViewportSize({ width: 375, height: 568 });
     await splash.waitForFunction(
       () =>
@@ -437,6 +568,7 @@ try {
         await auth(reg(i));
         await p.goto(url + "/?" + reg(i).launch);
         await p.locator("main .oc-home").waitFor();
+        assert.equal(await p.locator(".staff-banner").count(), 0);
         await p.screenshot({ path: ".test-live" + i + ".png" });
         await p.getByText("Чат", { exact: true }).click();
         return p;

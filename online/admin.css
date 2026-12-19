@@ -1,0 +1,73 @@
+.oc-home button.staff-banner {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: 17px;
+  border: 1px solid var(--accent);
+  background: linear-gradient(115deg, var(--tint), #19152e);
+  color: white;
+  padding: 10px 12px;
+  font-size: clamp(12px, 3.5vw, 15px);
+  width: 100%;
+}
+.level4 {
+  --accent: #ffd080;
+  --tint: #583318;
+}
+.level3 {
+  --accent: #d1a2ff;
+  --tint: #512087;
+}
+.level2 {
+  --accent: #8cbfff;
+  --tint: #203f80;
+}
+.level1 {
+  --accent: #62e3ce;
+  --tint: #134b50;
+}
+.staff-banner span {
+  flex: 1;
+}
+.staff-banner strong {
+  display: block;
+  font-size: 13px;
+  color: var(--accent);
+}
+.staff-banner svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.staff-banner b {
+  background: #ef364c;
+  padding: 3px 6px;
+  border-radius: 20px;
+  font-size: 12px;
+}
+.staff-panel details {
+  background: #211932;
+  border: 1px solid #593b7a;
+  border-radius: 18px;
+  margin: 10px 0;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.staff-panel summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.staff-panel select {
+  width: 100%;
+  margin: 6px 0;
+}
+.staff-panel section {
+  padding: 12px;
+  margin-top: 10px;
+}
+.staff-panel button {
+  margin: 6px 4px 0 0;
+}
+.staff-panel small {
+  display: block;
+  color: #bba9d9;
+}

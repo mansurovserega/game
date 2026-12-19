@@ -1,3 +1,11 @@
+import {
+  Banner,
+  Panel,
+  Restrictions,
+  roles,
+  type Admin,
+  type Penalty,
+} from "./Admin";
 import { Lobby, Tools, type Meta } from "./Lobby";
 import { Glass, Connections } from "./Art";
 import type { Startup } from "./launch";
@@ -43,6 +51,7 @@ import coin from "@lobehub/fluent-emoji-3d/assets/1fa99.webp";
 const games = { bottle: "Бутылочка", arrows: "Стрелы", mafia: "Мафия" };
 export type Kind = keyof typeof games;
 type User = {
+  rank?: number;
   id: number;
   name: string;
   gender: string;
@@ -90,6 +99,8 @@ type Room = {
   day: number;
 };
 export type State = {
+  admin: Admin | null;
+  restrictions: Penalty[];
   topics: string[];
   topic: number;
   feed?: Message[];
@@ -284,6 +295,7 @@ const shortName = (name: string) =>
     .join("")
     .trimEnd();
 function Chat({
+  hide,
   me,
   report,
   items,
@@ -294,6 +306,7 @@ function Chat({
 }: {
   items: Message[];
   me?: number;
+  hide?: (id: number, reason: string) => Promise<boolean>;
   report?: (id: number, reason: string) => Promise<boolean>;
   send: (body: string, replyId?: number) => Promise<boolean>;
   users: State["users"];
@@ -336,6 +349,9 @@ function Chat({
               >
                 <time>{chatTime.format(m.stamp)}</time>{" "}
                 <b>{users[m.sender]?.name}</b>
+                {!!users[m.sender]?.rank && (
+                  <small>{roles[users[m.sender].rank!]}</small>
+                )}
                 {m.reply_to != null &&
                   (m.reply_to === me
                     ? " вам"
@@ -463,6 +479,21 @@ function Chat({
                     }}
                   >
                     Профиль
+                  </button>
+                  <button
+                    hidden={!hide || selected.sender === me}
+                    style={
+                      !hide || selected.sender === me
+                        ? { display: "none" }
+                        : undefined
+                    }
+                    onClick={async () => {
+                      const reason = prompt("Причина удаления сообщения");
+                      if (reason && (await hide?.(selected.id, reason)))
+                        close();
+                    }}
+                  >
+                    Удалить сообщение
                   </button>
                   <button
                     className="report-action"
@@ -900,6 +931,9 @@ function World({
       "На главной нажмите «Ежедневный бонус». В «Миссиях» можно посмотреть сегодняшнее задание и награду.",
     ],
   ];
+  useEffect(() => {
+    if (page === 14 && !data.admin) go(0);
+  }, [page, data.admin?.level]);
   const nav = [
     [0, "Главная", House],
     [13, "Чат", MessageSquareText],
@@ -955,31 +989,23 @@ function World({
         ))}
       </nav>
       <main key={page}>
-        {room && page !== 1 && (
+        {room && page !== 1 && page !== 0 && (
           <button className="primary" onClick={() => go(1)}>
             Вернуться · {games[room.kind]}
           </button>
         )}
-        {page === 0 ? (
+        {page === 14 ? (
+          data.admin && (
+            <Panel
+              key={data.admin.level + "-" + data.admin.scope}
+              data={data}
+              cmd={cmd}
+              back={() => go(0)}
+            />
+          )
+        ) : page === 0 ? (
           <div className="oc-home">
-            {!!me.tutorial && (
-              <section className="welcome">
-                <small>Знакомство с Орбитой · {step + 1}/3</small>
-                <h3>{guide[step][0]}</h3>
-                <p>{guide[step][1]}</p>
-                <button
-                  className="primary"
-                  onClick={() =>
-                    step === 2 ? cmd("learned") : nextStep(step + 1)
-                  }
-                >
-                  {step === 2 ? "Понятно" : "Далее"}
-                </button>
-                {step < 2 && (
-                  <button onClick={() => cmd("learned")}>Пропустить</button>
-                )}
-              </section>
-            )}
+            {data.admin && <Banner admin={data.admin} open={() => go(14)} />}
             {!claimed ? (
               <button
                 className="oc-card oc-reward"
@@ -1018,6 +1044,25 @@ function World({
                 </small>
               </div>
             )}
+            {!!me.tutorial && (
+              <section className="welcome">
+                <small>Знакомство с Орбитой · {step + 1}/3</small>
+                <h3>{guide[step][0]}</h3>
+                <p>{guide[step][1]}</p>
+                <button
+                  className="primary"
+                  onClick={() =>
+                    step === 2 ? cmd("learned") : nextStep(step + 1)
+                  }
+                >
+                  {step === 2 ? "Понятно" : "Далее"}
+                </button>
+                {step < 2 && (
+                  <button onClick={() => cmd("learned")}>Пропустить</button>
+                )}
+              </section>
+            )}
+            <Restrictions data={data} cmd={cmd} />
             <div className="oc-card oc-news">
               <button className="oc-copy" onClick={() => go(13)}>
                 <span className="oc-label">Закрытый тест</span>
@@ -1128,6 +1173,18 @@ function World({
             <Chat
               key={data.topic}
               me={id}
+              hide={
+                data.admin?.permissions.includes("hide") &&
+                (data.admin.level >= 3 || data.admin.scope === data.topic)
+                  ? (messageId, reason) =>
+                      cmd("admin", {
+                        action: "hide",
+                        messageId,
+                        topic: data.topic,
+                        reason,
+                      })
+                  : undefined
+              }
               report={(messageId, reason) =>
                 cmd("report", { messageId, reason, topic: data.topic })
               }
@@ -1174,7 +1231,7 @@ function World({
         ) : page === 3 ? (
           <section>
             <h2>
-              {u.name} · ID {id}
+              {u.name} · ID {id} {data.admin && roles[data.admin.level]}
             </h2>
             {face(u, 80)}
             {me.birthday && <p>Дата рождения · {me.birthday}</p>}
@@ -1265,7 +1322,7 @@ function World({
           <section>
             {face(other, 86)}
             <h2>
-              {other.name} · ID {who}
+              {other.name} · ID {who} {other.rank && roles[other.rank]}
             </h2>
             <p>
               {other.city} · {present.includes(who) ? "В сети" : "Не в сети"}
@@ -1379,6 +1436,9 @@ function App({ startup }: { startup: Startup }) {
     const c = io({ auth: { token } });
     socket.current = c;
     c.on("connect", () => startup.progress(35));
+    c.on("admin.role.updated", (role) => {
+      if (!role) D((old) => (old ? { ...old, admin: null } : old));
+    });
     c.on("state", (s: State) => {
       if (!prepared.current) {
         if (!s?.users?.[s.me?.id]) return startup.fail();
@@ -1448,6 +1508,13 @@ function App({ startup }: { startup: Startup }) {
     <>
       {!token ? (
         <Login appId={startup.appId} />
+      ) : data?.restrictions.some((p) => p.kind === "ban") ? (
+        <div className="gate">
+          <section>
+            <h2>Аккаунт заблокирован</h2>
+            <Restrictions data={data} cmd={cmd} />
+          </section>
+        </div>
       ) : data ? (
         <World
           data={data}
