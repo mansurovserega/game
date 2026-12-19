@@ -14,7 +14,7 @@ import {
   flushPresence,
   startPresence,
 } from "./social.mjs";
-import { adminState, manage, reportCase } from "./admin.mjs";
+import { olderAudit, adminState, manage, reportCase } from "./admin.mjs";
 import { installVkAuth } from "./vk-auth.mjs";
 import { directory } from "./lobbies.mjs";
 import express from "express";
@@ -120,7 +120,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "staff-permissions-1" });
+    res.json({ ok: true, database, release: "head-audit-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -579,6 +579,7 @@ async function command(c, b) {
         "Отправка сообщений ограничена",
       );
   }
+  if (b.type === "olderAudit") return olderAudit(id, b);
   if (b.type === "review") {
     check(Number.isSafeInteger(b.target) && b.target >= 0);
     if (b.target)
@@ -841,7 +842,11 @@ io.on("connection", (c) => {
         count = 0;
       }
       check(++count <= 30, "Слишком много действий");
-      await serial(() => transaction(() => command(c, b)));
+      const result = await serial(() => transaction(() => command(c, b)));
+      if (b.type === "olderAudit") {
+        if (typeof ack === "function") ack({ ok: true, rows: result });
+        return;
+      }
       broadcast();
       if (typeof ack === "function") ack({ ok: true });
     } catch (e) {

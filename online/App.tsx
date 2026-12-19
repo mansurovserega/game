@@ -128,6 +128,7 @@ export type State = {
 export type Cmd = (
   type: string,
   payload?: Record<string, unknown>,
+  receive?: (rows: Admin["history"]) => void,
 ) => Promise<boolean>;
 export async function initVK() {
   if (window.parent !== window || bridge.isEmbedded() || bridge.isWebView())
@@ -1547,7 +1548,7 @@ function App({ startup }: { startup: Startup }) {
       return () => clearTimeout(t);
     }
   }, [error]);
-  const cmd: Cmd = async (type, v = {}) => {
+  const cmd: Cmd = async (type, v = {}, receive) => {
     if (!socket.current?.connected) {
       E("Нет связи с сервером");
       return false;
@@ -1557,6 +1558,7 @@ function App({ startup }: { startup: Startup }) {
         ?.timeout(6000)
         .emitWithAck("command", { type, ...v });
       if (ack?.error) E(ack.error);
+      if (ack?.ok && receive) receive(ack.rows);
       return !!ack?.ok;
     } catch {
       E("Связь прервалась. Проверьте состояние после подключения.");

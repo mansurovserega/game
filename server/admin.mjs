@@ -16,6 +16,7 @@ const permissions = (level, founder) => [
   "transfer",
   ...(level >= 2 ? ["audit", "task"] : []),
   ...(level >= 3 ? ["role", "suspend"] : []),
+  ...(level === 4 ? ["fullAudit", "permanent"] : []),
   ...(founder ? ["deputy"] : []),
 ];
 const active = (s, now) => s && s.suspended <= now;
@@ -33,6 +34,28 @@ const canHandle = (item, s, roles) => {
 // Earlier releases used closed=1 for every resolution and recorded the outcome in the log.
 const archivedCases =
   "SELECT c.id,c.kind,c.author,c.target,c.assignee,c.topic,c.message_id,c.body,c.stamp,CASE WHEN c.closed=1 AND c.kind='report' AND EXISTS(SELECT 1 FROM orbita.staff_log l WHERE l.action='resolve' AND l.stamp>=c.stamp AND l.detail=c.id||' · Нарушение подтверждено, меры приняты') THEN 3 ELSE c.closed END AS closed FROM orbita.staff_cases c WHERE c.closed<>0";
+const auditSQL =
+  "SELECT lr.rank,n.number,l.id,l.actor,l.target,l.stamp,CASE WHEN p.id IS NULL THEN l.action ELSE 'revoke_'||p.kind END AS action,CASE WHEN p.id IS NULL THEN l.detail ELSE substr(l.detail,40) END AS detail FROM orbita.staff_log l LEFT JOIN orbita.log_roles lr ON lr.entry=l.id LEFT JOIN orbita.staff_numbers n ON n.uid=l.actor LEFT JOIN orbita.restrictions p ON l.action='revoke' AND p.id=substr(l.detail,1,36) AND p.target=l.target";
+export async function olderAudit(id, b) {
+  allow(
+    await one(
+      "SELECT uid FROM orbita.staff WHERE uid=? AND level=4 AND suspended<=?",
+      id,
+      Date.now(),
+    ),
+  );
+  allow(
+    Number.isSafeInteger(b.stamp) &&
+      typeof b.before === "string" &&
+      b.before.length <= 128,
+  );
+  return all(
+    auditSQL +
+      " WHERE (l.stamp,l.id)<(?,?) ORDER BY l.stamp DESC,l.id DESC LIMIT 101",
+    b.stamp,
+    b.before,
+  );
+}
 export async function adminState(viewers = []) {
   const now = Date.now();
   const [staff, restrictions] = await Promise.all([
@@ -46,9 +69,7 @@ export async function adminState(viewers = []) {
         all(
           "SELECT c.* FROM orbita.staff_cases c WHERE c.closed=0 ORDER BY c.stamp",
         ),
-        all(
-          "SELECT lr.rank,n.number,l.id,l.actor,l.target,l.stamp,CASE WHEN p.id IS NULL THEN l.action ELSE 'revoke_'||p.kind END AS action,CASE WHEN p.id IS NULL THEN l.detail ELSE substr(l.detail,40) END AS detail FROM orbita.staff_log l LEFT JOIN orbita.log_roles lr ON lr.entry=l.id LEFT JOIN orbita.staff_numbers n ON n.uid=l.actor LEFT JOIN orbita.restrictions p ON l.action='revoke' AND p.id=substr(l.detail,1,36) AND p.target=l.target ORDER BY l.stamp DESC LIMIT 100",
-        ),
+        all(auditSQL + " ORDER BY l.stamp DESC,l.id DESC LIMIT 100"),
         all(archivedCases + " ORDER BY c.stamp DESC LIMIT 100"),
         all(
           "SELECT * FROM orbita.restrictions WHERE expires<=? ORDER BY stamp DESC LIMIT 100",

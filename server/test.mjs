@@ -228,9 +228,14 @@ try {
   await wait(() => a.s.room?.phase === "count");
   assert.equal(Object.keys(a.s.room.roles).length, 0);
   await stop();
+  const logs = Array.from(
+    { length: 110 },
+    (_, i) => "('prior-" + i + "',1,'warn',2,'Тест',10)",
+  ).join(",");
   if (testURL) {
     const db = new pg.Client({ connectionString: testURL });
     await db.connect();
+    await db.query("INSERT INTO orbita.staff_log VALUES " + logs);
     await db.query(
       "INSERT INTO orbita.staff(uid,level,is_founder,appointed) VALUES(1,4,1,0)",
     );
@@ -260,6 +265,7 @@ try {
     }
   } else {
     const db = new DatabaseSync(root + "/orbita.sqlite");
+    db.exec("INSERT INTO staff_log VALUES " + logs);
     db.exec(
       "INSERT INTO staff(uid,level,is_founder,appointed) VALUES(1,4,1,0)",
     );
@@ -527,6 +533,39 @@ try {
   await act(founder, "admin", { ...appoint, level: 0 });
   await wait(() => !candidate.s.admin);
   const chief = await connect((await auth(vk)).token);
+  const last = chief.s.admin.history.at(-1),
+    page = { type: "olderAudit", stamp: last.stamp, before: last.id };
+  const older = await chief.emitWithAck("command", page);
+  assert(older.ok && older.rows.length > 0);
+  assert.equal(
+    new Set(
+      [...chief.s.admin.history, ...older.rows]
+        .filter((x) => x.id.startsWith("prior-"))
+        .map((x) => x.id),
+    ).size,
+    110,
+  );
+  assert((await writer.emitWithAck("command", page)).error);
+  for (const action of ["mute", "ban"]) {
+    await act(chief, "admin", {
+      action,
+      topic: -1,
+      minutes: 0,
+      target: writer.s.me.id,
+      reason: "Тест",
+    });
+    await wait(() =>
+      writer.s.restrictions.some(
+        (x) => x.kind === action && x.expires === 8640000000000000,
+      ),
+    );
+    await act(chief, "admin", {
+      action: "revoke",
+      key: writer.s.restrictions[0].id,
+      reason: "Отмена",
+    });
+    await wait(() => !writer.s.restrictions.length);
+  }
   for (const action of ["game", "post", "coins", "verify"]) {
     await act(chief, "admin", {
       action,

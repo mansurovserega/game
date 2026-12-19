@@ -215,6 +215,19 @@ export function Panel({
     u = data.users,
     me = u[a.uid],
     can = (k: string) => a.permissions.includes(k);
+  const [archive, archiveSet] = useState<Admin["history"]>([]),
+    [end, finish] = useState(false);
+  const journal = archive.length ? archive : a.history;
+  async function older() {
+    const last = journal.at(-1);
+    if (!last || busy) return;
+    B(true);
+    await cmd("olderAudit", { stamp: last.stamp, before: last.id }, (rows) => {
+      archiveSet([...journal, ...rows.slice(0, 100)]);
+      finish(rows.length <= 100);
+    });
+    B(false);
+  }
   const [stack, set] = useState<Screen[]>([{ view: "home" }]),
     [query, Q] = useState(""),
     [notice, N] = useState(""),
@@ -244,6 +257,10 @@ export function Panel({
       (view === "record" && !penalties.length)
     )
       return maintenance();
+    if (view === "log") {
+      archiveSet([]);
+      finish(false);
+    }
     N("");
     R("");
     more(42);
@@ -795,7 +812,7 @@ export function Panel({
                 ...durations,
                 ...(view === "game"
                   ? [129600, 259200, 525600]
-                  : a.level === 4
+                  : can("permanent")
                     ? [0]
                     : []),
               ]
@@ -978,7 +995,7 @@ export function Panel({
                 </select>
                 <select value={operation} onChange={(e) => O(e.target.value)}>
                   <option value="">Все действия</option>
-                  {[...new Set(a.history.map((h) => h.action))].map((k) => (
+                  {[...new Set(journal.map((h) => h.action))].map((k) => (
                     <option key={k} value={k}>
                       {actions[k] || k}
                     </option>
@@ -988,7 +1005,7 @@ export function Panel({
             ) : (
               a.level === 2 && <p>Только действия модераторов</p>
             )}
-            {a.history
+            {journal
               .filter(
                 (h) =>
                   (!operation || h.action === operation) &&
@@ -1018,6 +1035,26 @@ export function Panel({
                   <p>{h.detail}</p>
                 </section>
               ))}
+            {can("fullAudit") && journal.length >= 100 && (
+              <div className="staff-buttons">
+                {!end && (
+                  <button disabled={busy} onClick={older}>
+                    Загрузить более ранние действия
+                  </button>
+                )}
+                {archive.length > 0 && (
+                  <button
+                    onClick={() => {
+                      archiveSet([]);
+                      finish(false);
+                      document.querySelector(".staff-scroll")?.scrollTo(0, 0);
+                    }}
+                  >
+                    К последним действиям
+                  </button>
+                )}
+              </div>
+            )}
           </>
         )}
       </div>
