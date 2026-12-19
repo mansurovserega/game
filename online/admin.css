@@ -111,13 +111,7 @@
   height: 88px;
   resize: vertical;
 }
-.staff-panel blockquote {
-  border-left: 3px solid #bda0ff;
-  margin: 12px 0;
-  padding: 8px 12px;
-  background: #1a1c2a;
-  white-space: pre-wrap;
-}
+
 .staff-panel :is(.staff-link, .staff-back) {
   background: none;
   padding: 4px 0;
@@ -267,4 +261,35 @@
 .staff-times button[aria-pressed="true"] {
   color: #151224;
   background: #bda0ff;
+}
+
+.staff-people {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 6px;
+  padding: 12px 0;
+}
+.staff-people button {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 7px;
+  background: transparent;
+  padding: 4px 0;
+  min-width: 0;
+  width: 100%;
+}
+.staff-people .avatar {
+  width: 66px;
+  height: 66px;
+  object-fit: cover;
+  border-radius: 50%;
+  flex: none;
+}
+.staff-people span {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

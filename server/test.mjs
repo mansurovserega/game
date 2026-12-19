@@ -367,7 +367,7 @@ try {
   const messageId = restored.s.feed[0].id;
   await act(restored, "report", { topic: 4, messageId, reason: "Флуд" });
   await wait(() => candidate.s.admin.count === 1);
-  assert.equal(candidate.s.admin.queue[0].evidence, "Проверка");
+  assert(!("evidence" in candidate.s.admin.queue[0]));
   assert.equal(founder.s.admin.count, 1);
   const key = candidate.s.admin.queue[0].id;
   await act(candidate, "admin", { action: "take", key, reason: "В работе" });
@@ -383,27 +383,6 @@ try {
       })
     ).error,
   );
-  await act(founder, "admin", {
-    action: "configure",
-    setting: "chat",
-    paused: true,
-    reason: "Проверка",
-  });
-  assert(
-    (
-      await writer.emitWithAck("command", {
-        type: "message",
-        topic: 4,
-        body: "Тест",
-      })
-    ).error,
-  );
-  await act(founder, "admin", {
-    action: "configure",
-    setting: "chat",
-    paused: false,
-    reason: "Проверка",
-  });
   await act(candidate, "admin", {
     action: "mute",
     target: writer.s.me.id,
@@ -420,7 +399,7 @@ try {
   await wait(() => candidate.s.admin.queue.length === 0);
   await act(candidate, "review", { target: writer.s.me.id });
   await wait(() => candidate.s.admin.record?.reports.length === 1);
-  assert.equal(candidate.s.admin.record.reports[0].evidence, "Проверка");
+  assert.equal(candidate.s.admin.record.reports[0].closed, 3);
   assert(
     (await writer.emitWithAck("command", { type: "review", target: 1 })).error,
   );
@@ -444,6 +423,48 @@ try {
     reason: "Проверка",
   });
   await wait(() => !writer.s.restrictions.length);
+  for (const action of ["warn", "ban"]) {
+    await act(candidate, "admin", {
+      action,
+      minutes: 5,
+      target: writer.s.me.id,
+      reason: "Тест",
+    });
+    await wait(() => writer.s.restrictions.some((x) => x.kind === action));
+    await act(founder, "admin", {
+      action: "revoke",
+      key: writer.s.restrictions[0].id,
+      reason: "Отмена",
+    });
+    await wait(() => !writer.s.restrictions.length);
+  }
+  await wait(() =>
+    ["warn", "mute", "ban"].every(
+      (kind) =>
+        founder.s.admin.history.some(
+          (x) =>
+            x.action === "revoke_" + kind &&
+            x.target === writer.s.me.id &&
+            x.actor === founder.s.me.id,
+        ) &&
+        founder.s.admin.history.some(
+          (x) =>
+            x.action === kind &&
+            x.target === writer.s.me.id &&
+            x.actor === candidate.s.me.id,
+        ),
+    ),
+  );
+  await act(restored, "report", { topic: 4, messageId, reason: "Флуд" });
+  await wait(() => candidate.s.admin.queue.some((x) => x.id === key));
+  await act(candidate, "admin", {
+    action: "reject",
+    key,
+    reason: "Наказаний нет",
+  });
+  await wait(() =>
+    candidate.s.admin.past.some((x) => x.id === key && x.closed === 2),
+  );
   await act(founder, "admin", {
     action: "hide",
     topic: 4,
@@ -607,22 +628,30 @@ try {
     await banner.click();
     await splash.locator(".staff-panel").waitFor();
     await splash.setViewportSize({ width: 375, height: 812 });
-    assert.equal(await splash.locator(".staff-grid button").count(), 8);
+    assert.equal(await splash.locator(".staff-grid button").count(), 6);
+    const popup = splash.waitForEvent("dialog");
+    const click = splash.locator('[data-section="options"]').click();
+    const dialog = await popup;
+    assert.match(dialog.message(), /технические работы/);
+    await dialog.accept();
+    await click;
     await splash.screenshot({ path: ".test-admin.png" });
-    for (const k of [
-      "cases",
-      "people",
-      "chat",
-      "rooms",
-      "team",
-      "penalties",
-      "options",
-      "log",
-    ]) {
+    for (const k of ["cases", "people", "team", "penalties", "log"]) {
       await splash.locator('[data-section="' + k + '"]').click();
       if (k === "people") {
+        await splash.screenshot({ path: ".test-people.png" });
+        assert.equal(
+          await splash
+            .locator(".staff-people")
+            .evaluate(
+              (el) =>
+                getComputedStyle(el).gridTemplateColumns.split(" ").length,
+            ),
+          3,
+        );
         await splash.getByPlaceholder("Никнейм или ID").fill("ID 2");
-        await splash.locator(".staff-link").first().click();
+        assert.equal(await splash.locator(".staff-people button").count(), 1);
+        await splash.locator(".staff-people button").first().click();
         await splash.getByText("Выдать мут", { exact: true }).click();
         assert(
           await splash

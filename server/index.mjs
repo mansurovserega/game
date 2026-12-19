@@ -120,7 +120,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "staff-dashboard-1" });
+    res.json({ ok: true, database, release: "staff-simplified-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -392,16 +392,6 @@ function snapshot(c, users, present, top, details, feeds, access, visibility) {
         )
         .map((x) => [x.data.uid, x.data.topic]),
     );
-    if (admin.permissions.includes("closeRoom"))
-      admin.tables = [...rooms.values()].map((r) => ({
-        id: r.id,
-        kind: r.kind,
-        title: r.meta.title,
-        number: r.meta.number,
-        owner: r.meta.owner,
-        count: r.players.length,
-        phase: r.phase,
-      }));
   }
   if (c.data.card && hidden.has(c.data.card.id)) {
     c.data.card.last = null;
@@ -597,16 +587,6 @@ async function command(c, b) {
     await guardInteraction(id, other);
     await permission(id, other, b.type === "invite" ? "invites" : "messages");
   }
-  if (b.type === "rent" || (b.type === "message" && other == null))
-    check(
-      !(await one(
-        "SELECT 1 FROM orbita.app_controls WHERE setting=? AND paused=1",
-        b.type === "rent" ? "rent" : "chat",
-      )),
-      b.type === "rent"
-        ? "Аренда временно приостановлена"
-        : "Чаты временно доступны только для чтения",
-    );
   if (b.type === "social") return interact(id, b, { alert, credit });
   if (b.type === "gift" || b.type === "friend") {
     check(Number.isSafeInteger(other));
@@ -614,7 +594,7 @@ async function command(c, b) {
   }
   if (b.type === "admin") {
     check(b.action !== "appeal");
-    return manage(id, b, { rooms, drop, alert, publicAuthor, topics });
+    return manage(id, b, { alert, publicAuthor, topics });
   }
 
   if (

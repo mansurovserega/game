@@ -4,8 +4,6 @@ import {
   ChevronRight,
   Flag,
   Users,
-  MessagesSquare,
-  Gamepad2,
   Gavel,
   Shield,
   History,
@@ -31,7 +29,7 @@ const descriptions = [
 ];
 const actions: Record<string, string> = {
   take: "Взято на рассмотрение",
-  reject: "Отклонено",
+  reject: "Без наказания",
   configure: "Настройки",
   mute: "Мут",
   ban: "Блокировка",
@@ -42,6 +40,9 @@ const actions: Record<string, string> = {
   transfer: "Передать выше",
   hide: "Удалить сообщение",
   revoke: "Отменить наказание",
+  revoke_warn: "Отменил предупреждение",
+  revoke_mute: "Отменил мут",
+  revoke_ban: "Отменил блокировку",
   resolve: "Ответить и закрыть",
   closeRoom: "Закрыть комнату",
   audit: "Журнал",
@@ -76,16 +77,6 @@ export type Admin = Staff & {
   count: number;
   staffOnline: number;
   chats: Record<number, number>;
-  controls?: Record<string, boolean>;
-  tables?: {
-    id: string;
-    kind: string;
-    owner: number;
-    phase: string;
-    title: string;
-    number: number;
-    count: number;
-  }[];
   record?: { id: number; reports: Admin["queue"]; expired: Penalty[] };
   expired: Penalty[];
   past: Admin["queue"];
@@ -102,7 +93,6 @@ export type Admin = Staff & {
     stamp: number;
     assignee: number;
     closed: number;
-    evidence?: string;
   }[];
   history: {
     id: string;
@@ -160,12 +150,10 @@ export function Restrictions({ data, cmd }: Props) {
 const modules = [
   ["cases", "Жалобы", "Разбор обращений", Flag, "resolve"],
   ["people", "Пользователи", "Поиск и управление", Users, "warn"],
-  ["chat", "Чаты", "Контроль общения", MessagesSquare, "hide"],
-  ["rooms", "Игровые комнаты", "Управление столами", Gamepad2, "closeRoom"],
-  ["penalties", "Наказания", "Муты и блокировки", Gavel, "mute"],
+  ["penalties", "Наказания", "Действующие и история", Gavel, "mute"],
   ["team", "Администрация", "Управление составом", Shield, "role"],
   ["log", "Журнал действий", "История действий", History, "audit"],
-  ["options", "Настройки", "Управление приложением", Settings, "configure"],
+  ["options", "Настройки", "Технические работы", Settings, "deputy"],
 ] as const;
 const durations = [5, 15, 30, 60, 180, 720, 1440, 10080, 43200];
 const format = (stamp: number) =>
@@ -191,7 +179,12 @@ export function Panel({
   cmd,
   back,
   open,
-}: Props & { back: () => void; open: (x: number) => void }) {
+  face,
+}: Props & {
+  face: (user: State["users"][number], n: number) => React.ReactNode;
+  back: () => void;
+  open: (x: number) => void;
+}) {
   const a = data.admin!,
     u = data.users,
     me = u[a.uid],
@@ -205,12 +198,24 @@ export function Panel({
     [reason, R] = useState(""),
     [role, L] = useState(1),
     [hours, H] = useState(24),
-    [limit, more] = useState(40);
+    [limit, more] = useState(42);
   const { view, id = 0, key } = stack[stack.length - 1];
+  const maintenance = () =>
+    window.alert("В данном разделе проходят технические работы.");
   const go = (view: string, id?: number, key?: string, root = false) => {
+    if (
+      view === "options" ||
+      (view === "cases" && !a.queue.length && !a.past.length) ||
+      (view === "penalties" && !a.penalties.length && !a.expired.length) ||
+      (view === "log" && !a.history.length) ||
+      (view === "team" && !a.staff.length) ||
+      (view === "past" && !cases.length) ||
+      (view === "record" && !penalties.length)
+    )
+      return maintenance();
     N("");
     R("");
-    more(40);
+    more(42);
     M(60);
     L(1);
     H(24);
@@ -307,8 +312,14 @@ export function Panel({
     }
   }
   const status = (x: Admin["queue"][number]) =>
-    x.closed === 2
-      ? "Отклонено"
+    x.kind === "report"
+      ? x.closed === 3
+        ? "Наказан"
+        : x.closed
+          ? "Наказаний нет"
+          : x.assignee
+            ? person(x.assignee) + " · взял на рассмотрение"
+            : ""
       : x.closed
         ? "Закрыто"
         : x.assignee
@@ -323,7 +334,8 @@ export function Panel({
           onClick={() => go("case", x.target, x.id)}
         >
           <small>
-            {format(x.stamp)} · {status(x)}
+            {format(x.stamp)}
+            {status(x) && " · " + status(x)}
           </small>
           <b>
             {kinds[x.kind]} · {person(x.target)}
@@ -367,6 +379,19 @@ export function Panel({
   const punish = (target: number, k?: string) =>
     lower(target) && (
       <div className="staff-buttons">
+        <button
+          disabled={busy}
+          onClick={() =>
+            submit(
+              "warn",
+              { target, caseId: k },
+              undefined,
+              k ? () => go("cases", 0, undefined, true) : undefined,
+            )
+          }
+        >
+          Выдать предупреждение
+        </button>
         <button onClick={() => go("mute", target, k)}>Выдать мут</button>
         {can("ban") && (
           <button className="danger" onClick={() => go("ban", target, k)}>
@@ -476,7 +501,16 @@ export function Panel({
             <h3>Открытые · {a.queue.length}</h3>
             {tickets(a.queue)}
             <details>
-              <summary>Завершённые · {a.past.length}</summary>
+              <summary
+                onClick={(e) => {
+                  if (!a.past.length) {
+                    e.preventDefault();
+                    maintenance();
+                  }
+                }}
+              >
+                Завершённые · {a.past.length}
+              </summary>
               {tickets(a.past)}
             </details>
           </>
@@ -489,7 +523,8 @@ export function Panel({
                 {selected.message_id || selected.id.slice(-8)}
               </h3>
               <small>
-                {status(selected)} · {format(selected.stamp)}
+                {status(selected) && status(selected) + " · "}
+                {format(selected.stamp)}
               </small>
               <small>Отправитель</small>
               {link(selected.author)}
@@ -505,14 +540,6 @@ export function Panel({
                     : "Содержание"}
               </h3>
               <p>{selected.body}</p>
-              {selected.evidence && (
-                <>
-                  <small>
-                    Доказательство · сообщение №{selected.message_id}
-                  </small>
-                  <blockquote>{selected.evidence}</blockquote>
-                </>
-              )}
               {!selected.closed && (
                 <div className="staff-buttons">
                   {selected.kind !== "task" && selected.assignee !== a.uid && (
@@ -524,29 +551,27 @@ export function Panel({
                     </button>
                   )}
                   {selected.kind === "report" && punish(id, key)}
-                  {selected.evidence &&
-                    (a.level >= 3 || a.scope === selected.topic) &&
-                    lower(id) && (
-                      <button
-                        onClick={() =>
-                          submit("hide", {
-                            topic: selected.topic,
-                            messageId: selected.message_id,
-                          })
-                        }
-                      >
-                        Удалить сообщение
-                      </button>
-                    )}
-                  <button onClick={() => submit("resolve", { key })}>
-                    Ответить и закрыть
-                  </button>
+                  {selected.kind !== "report" && (
+                    <button onClick={() => submit("resolve", { key })}>
+                      Ответить и закрыть
+                    </button>
+                  )}
                   {selected.kind !== "task" && (
                     <button
                       className="danger"
-                      onClick={() => submit("reject", { key })}
+                      onClick={() =>
+                        submit(
+                          "reject",
+                          { key },
+                          selected.kind === "report"
+                            ? "Наказаний нет"
+                            : undefined,
+                        )
+                      }
                     >
-                      Отклонить жалобу
+                      {selected.kind === "report"
+                        ? "Наказаний нет"
+                        : "Отклонить"}
                     </button>
                   )}
                 </div>
@@ -562,15 +587,20 @@ export function Panel({
               value={query}
               onChange={(e) => {
                 Q(e.target.value);
-                more(40);
+                more(42);
               }}
             />
             <small>Найдено · {search.length}</small>
-            {search.slice(0, limit).map((x) => (
-              <div key={x.id}>{link(x.id)}</div>
-            ))}
+            <div className="staff-people">
+              {search.slice(0, limit).map((x) => (
+                <button key={x.id} onClick={() => go("user", x.id)}>
+                  {face(x, 66)}
+                  <span style={{ color: x.color }}>{x.name}</span>
+                </button>
+              ))}
+            </div>
             {limit < search.length && (
-              <button onClick={() => more(limit + 40)}>Показать ещё</button>
+              <button onClick={() => more(limit + 42)}>Показать ещё</button>
             )}
           </>
         )}
@@ -602,9 +632,6 @@ export function Panel({
             {punish(id)}
             {lower(id) && (
               <div className="staff-buttons">
-                <button onClick={() => submit("warn", { target: id })}>
-                  Предупреждение
-                </button>
                 <button onClick={() => submit("transfer", { target: id })}>
                   Передать выше
                 </button>
@@ -754,88 +781,21 @@ export function Panel({
         )}
         {view === "penalties" && (
           <>
-            <h3>Активные</h3>
+            <h3>Действующие</h3>
             {punishments(a.penalties)}
             <details>
-              <summary>История наказаний</summary>
+              <summary
+                onClick={(e) => {
+                  if (!a.expired.length) {
+                    e.preventDefault();
+                    maintenance();
+                  }
+                }}
+              >
+                История наказаний
+              </summary>
               {punishments(a.expired)}
             </details>
-          </>
-        )}
-        {view === "chat" && (
-          <>
-            <select
-              aria-label="Чат для модерации"
-              value={a.level >= 3 ? data.topic : a.scope}
-              onChange={(e) => cmd("topic", { topic: +e.target.value })}
-            >
-              {topics}
-            </select>
-            {a.level < 3 && data.topic !== a.scope ? (
-              <button onClick={() => cmd("topic", { topic: a.scope })}>
-                Открыть закреплённый чат
-              </button>
-            ) : (
-              (data.topic
-                ? (data.feed ?? [])
-                : data.messages.filter((x) => !x.recipient)
-              )
-                .slice()
-                .reverse()
-                .map((x) => (
-                  <section key={x.id}>
-                    <small>{format(x.stamp)}</small>
-                    {link(x.sender)}
-                    <p>{x.body}</p>
-                    {lower(x.sender) && (
-                      <button
-                        onClick={() =>
-                          submit("hide", { topic: data.topic, messageId: x.id })
-                        }
-                      >
-                        Удалить сообщение
-                      </button>
-                    )}
-                  </section>
-                ))
-            )}
-          </>
-        )}
-        {view === "rooms" && can("closeRoom") && (
-          <>
-            {!a.tables?.length && <p>Активных комнат нет</p>}
-            {a.tables?.map((x) => (
-              <section key={x.id}>
-                <b>
-                  {x.title ||
-                    (
-                      {
-                        bottle: "Бутылочка",
-                        mafia: "Мафия",
-                        arrows: "Стрелы",
-                      } as Record<string, string>
-                    )[x.kind]}{" "}
-                  №{x.number || x.id.slice(-5)}
-                </b>
-                <small>
-                  Игроков · {x.count} ·{" "}
-                  {x.phase === "wait" ? "Ожидание" : "Игра"}
-                </small>
-                {!!x.owner && (
-                  <>
-                    {link(x.owner)}
-                    {lower(x.owner) && (
-                      <button
-                        className="danger"
-                        onClick={() => submit("closeRoom", { key: x.id })}
-                      >
-                        Закрыть комнату
-                      </button>
-                    )}
-                  </>
-                )}
-              </section>
-            ))}
           </>
         )}
         {view === "log" && (
@@ -847,33 +807,20 @@ export function Panel({
                   {format(h.stamp)} · {person(h.actor)}
                 </small>
                 <b>
-                  {actions[h.action]} · {person(h.target)}
+                  {(
+                    {
+                      warn: "Выдал предупреждение",
+                      mute: "Выдал мут",
+                      ban: "Заблокировал аккаунт",
+                    } as Record<string, string>
+                  )[h.action] || actions[h.action]}{" "}
+                  · {person(h.target)}
                 </b>
                 <p>{h.detail}</p>
               </section>
             ))}
           </>
         )}
-        {view === "options" &&
-          can("configure") &&
-          (["chat", "rent"] as const).map((setting) => (
-            <section key={setting}>
-              <h3>
-                {setting === "chat" ? "Публичные чаты" : "Новая аренда комнат"}
-              </h3>
-              <p>{a.controls?.[setting] ? "Приостановлено" : "Включено"}</p>
-              <button
-                onClick={() =>
-                  submit("configure", {
-                    setting,
-                    paused: !a.controls?.[setting],
-                  })
-                }
-              >
-                {a.controls?.[setting] ? "Возобновить" : "Приостановить"}
-              </button>
-            </section>
-          ))}
       </div>
       <nav aria-label="Разделы администрации">
         {nav

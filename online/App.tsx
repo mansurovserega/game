@@ -1065,6 +1065,7 @@ function World({
         {page === 14 ? (
           data.admin && (
             <Panel
+              face={face}
               key={data.admin.level + "-" + data.admin.scope}
               data={data}
               cmd={cmd}
