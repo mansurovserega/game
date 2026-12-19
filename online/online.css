@@ -64,17 +64,6 @@ header.oc-head,
   gap: 7px;
   justify-content: space-between;
 }
-.talk {
-  padding: 14px;
-}
-.talk > div {
-  max-height: 42vh;
-  overflow: auto;
-}
-.talk > div > div {
-  padding: 9px;
-  border-bottom: 1px solid #ffffff10;
-}
 .talk small {
   display: inline;
   margin-left: 8px;
@@ -82,9 +71,7 @@ header.oc-head,
 .talk b {
   color: #d7b0ff;
 }
-.talk form {
-  margin-top: 12px;
-}
+
 .cards {
   grid-template-columns: repeat(3, 1fr);
   margin-bottom: 25px;
@@ -313,7 +300,8 @@ body:has(.oc-head) {
 #root:has(> .oc-head) > main {
   grid-row: 3;
   overflow-y: auto;
-  overscroll-behavior-y: contain;
+  overscroll-behavior: none;
+  overflow-x: hidden;
   min-height: 0;
 }
 
@@ -364,43 +352,47 @@ nav.oc-nav .play-tab svg {
   height: 23px;
 }
 
-#root:has(.public-chat) > main,
-.public-chat {
+#root:has(.chat-screen) > main,
+.chat-screen {
   display: flex;
   flex-direction: column;
   min-height: 0;
   flex: 1;
   padding: 0;
+  overflow: hidden;
 }
-.public-chat .talk {
+.chat-screen .talk {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   width: 100%;
-  height: 100%;
   min-height: 0;
+  flex: 1;
   background: transparent;
   border: 0;
   padding: 0;
   border-radius: 0;
 }
-.public-chat .talk > div {
+.chat-screen .talk > div {
   max-height: none;
   min-height: 0;
-  overscroll-behavior: contain;
+  overflow-y: auto;
   padding: 4px 10px;
   overflow-wrap: anywhere;
 }
-.public-chat .talk form {
+.chat-screen .talk form {
   margin: 0;
   padding: 6px 12px;
-  background: #171328;
-  border-top: 1px solid #75509955;
+  background: transparent;
 }
-.public-chat .talk form input {
+.chat-screen .talk form input {
   margin: 0;
+  min-width: 0;
+  flex: 1;
+  background: transparent;
+  padding: 10px 4px;
   font-size: 16px;
 }
-.public-chat .talk form button {
+.chat-screen .talk form button {
   background: linear-gradient(145deg, #a361ff, #6821c2);
   margin: 0;
   width: 44px;
@@ -410,20 +402,14 @@ nav.oc-nav .play-tab svg {
   justify-content: center;
 }
 
-.public-chat .talk {
-  flex: 1;
-  height: auto;
-}
 .topic-switch {
   display: flex;
   align-items: center;
   gap: 10px;
   margin: 5px 12px;
-  padding: 0 12px;
+  padding: 0 4px;
   color: #decaff;
-  background: linear-gradient(105deg, #392359, #211936);
-  border: 1px solid #9969cb66;
-  border-radius: 14px;
+  background: transparent;
 }
 .topic-switch select {
   flex: 1;
@@ -439,10 +425,10 @@ nav.oc-nav .play-tab svg {
   background: #211936;
 }
 
-.public-chat .talk > div > div {
+.chat-screen .talk > div > div {
   padding: 0;
 }
-.public-chat .chat-line {
+.chat-screen .chat-line {
   display: block;
   text-align: left;
   font-weight: 400;
@@ -462,7 +448,7 @@ nav.oc-nav .play-tab svg {
   font-weight: 800;
   color: #fff;
 }
-.public-chat .talk form .reply-tag {
+.chat-screen .talk form .reply-tag {
   width: auto;
   max-width: 38%;
   padding: 0 9px;
@@ -521,4 +507,88 @@ nav.oc-nav .play-tab svg {
   place-items: center;
   color: #c7bfd9;
   font-size: 17px;
+}
+
+#root:has(> .oc-head) *,
+#launch {
+  overscroll-behavior: none;
+}
+#root
+  main
+  :is(
+    .flat-list,
+    .row,
+    .owner-person button,
+    .owner-cities button,
+    .lobby-card,
+    .staff-panel details,
+    .staff-panel section,
+    .conversation-back,
+    .lobby-links button
+  ) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+#root
+  main
+  :is(.flat-list, .lobby-card, .staff-panel details, .staff-panel section) {
+  padding: 6px 0;
+}
+#root
+  main
+  :is(
+    .row,
+    .owner-person button,
+    .owner-cities button,
+    .chat-screen button
+  ):hover {
+  transform: none;
+}
+#root main .notice-line {
+  display: block;
+  white-space: normal;
+}
+.notice-line small {
+  display: block;
+  margin: 4px 0 0;
+  color: #afa7cb;
+}
+.owner-cities button {
+  display: block;
+  text-align: left;
+}
+.owner-person button:first-child {
+  padding-left: 0;
+}
+.owner-person button + button {
+  padding: 10px 0;
+  color: #cca7ff;
+}
+.private-chat .talk > div > div {
+  padding: 9px 6px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+.private-chat .talk small {
+  color: #aaa2c3;
+  font-size: 12px;
+}
+.conversation-back {
+  justify-content: flex-start;
+  text-align: left;
+  margin: 0;
+  flex: none;
+}
+.chat-screen .talk > div {
+  overflow-x: hidden;
+}
+.chat-screen .talk > div > p:only-child {
+  margin: 0;
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: #bab1d3;
 }

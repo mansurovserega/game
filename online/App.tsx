@@ -1013,7 +1013,7 @@ function World({
           {badge(new Set(unread.map((x) => x.sender)).size)}
         </button>
       </header>
-      {![2, 3, 8, 13].includes(page) && (
+      {![2, 3, 8, 9, 13].includes(page) && (
         <div className="oc-home home-profile">
           <div className="oc-account">
             <button onClick={() => go(3)}>
@@ -1044,6 +1044,8 @@ function World({
         {room &&
           page !== 3 &&
           page !== 8 &&
+          page !== 9 &&
+          page !== 13 &&
           page !== 1 &&
           page !== 0 &&
           (page !== 6 || dialogs.length > 0) && (
@@ -1210,7 +1212,7 @@ function World({
             </>
           )
         ) : page === 13 ? (
-          <div className="public-chat">
+          <div className="chat-screen public-chat">
             <label className="topic-switch">
               <MessageSquareText size={18} />
               <select
@@ -1262,7 +1264,7 @@ function World({
           </div>
         ) : page === 2 ? (
           confirmed.length ? (
-            <section>
+            <section className="flat-list">
               <h2>Друзья</h2>
               <input
                 placeholder="Найти друга по имени или ID"
@@ -1292,7 +1294,7 @@ function World({
             }}
           />
         ) : page === 4 ? (
-          <section>
+          <section className="flat-list">
             <h2>Баланс · {me.balance} OC</h2>
             {ledger.map((l, j) => (
               <p key={j}>
@@ -1301,10 +1303,11 @@ function World({
             ))}
           </section>
         ) : page === 5 ? (
-          <section>
+          <section className="flat-list">
             <h2>Уведомления</h2>
             {data.offers?.map((o) => (
               <button
+                className="row"
                 key={o.proposer}
                 onClick={() => {
                   W(o.proposer);
@@ -1322,7 +1325,7 @@ function World({
             )}
             {alerts.map((a) => (
               <button
-                className="row"
+                className="row notice-line"
                 key={a.id}
                 onClick={() => cmd("seen", { id: a.id })}
               >
@@ -1342,7 +1345,7 @@ function World({
           </section>
         ) : page === 6 ? (
           dialogs.length ? (
-            <section>
+            <section className="flat-list">
               <h2>Личные сообщения</h2>
               {dialogs.map((x) => row(x, true))}
             </section>
@@ -1376,10 +1379,10 @@ function World({
             }}
           />
         ) : page === 9 ? (
-          <>
-            <button onClick={() => go(6)}>
+          <div className="chat-screen private-chat">
+            <button className="conversation-back" onClick={() => go(6)}>
               <ArrowLeft size={16} />
-              {other.name}
+              <span style={{ color: other.color }}>{other.name}</span>
             </button>
             <Chat
               key={who}
@@ -1387,9 +1390,9 @@ function World({
               items={dm(who)}
               send={(body) => cmd("message", { to: who, body })}
             />
-          </>
+          </div>
         ) : page === 10 ? (
-          <section>
+          <section className="flat-list">
             <h2>Подарок · {other.name}</h2>
             <p>Доступно {me.balance} OC</p>
             {gifts.map((x, j) => (
@@ -1424,7 +1427,7 @@ function World({
             </button>
           </section>
         ) : (
-          <section>
+          <section className="flat-list">
             <h2>Топ · Друзья</h2>
             {data.top.length ? (
               data.top.map((x) => (

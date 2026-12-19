@@ -775,6 +775,54 @@ try {
       assert.equal(await p.locator("main .row").count(), 1);
       await p.locator(".oc-nav").getByText("Чат", { exact: true }).click();
     }
+
+    const checkFlat = async (page, selector) => {
+      const style = await page
+        .locator(selector)
+        .first()
+        .evaluate((el) => {
+          const s = getComputedStyle(el);
+          return [s.borderTopWidth, s.backgroundColor, s.overscrollBehaviorY];
+        });
+      assert.deepEqual(style, ["0px", "rgba(0, 0, 0, 0)", "none"]);
+    };
+    await checkFlat(chat, ".public-chat .talk");
+    await friendsTab(chat);
+    await checkFlat(chat, "main .flat-list");
+    await chat.locator("main .row").click();
+    await chat.getByText("Написать", { exact: true }).click();
+    await checkFlat(chat, ".private-chat .talk");
+    for (let n = 0; n < 6; n++) {
+      const body = "Тест " + n + "а".repeat(280);
+      await chat.locator(".talk input").fill(body);
+      await chat.locator(".talk input").press("Enter");
+      await chat.getByText(body, { exact: true }).waitFor();
+    }
+    const bounds = await chat.locator(".talk>div").evaluate((el) => {
+      const form = el.nextElementSibling;
+      const bottom = form.getBoundingClientRect().bottom;
+      el.scrollTop = -200;
+      const top = el.scrollTop;
+      el.scrollTop = el.scrollHeight + 100;
+      return [
+        getComputedStyle(el).overscrollBehaviorY,
+        top,
+        el.scrollTop > 0,
+        el.scrollWidth <= el.clientWidth,
+        bottom === form.getBoundingClientRect().bottom,
+        Math.abs(
+          bottom -
+            document.querySelector(".oc-nav").getBoundingClientRect().top,
+        ) < 2,
+      ];
+    });
+    assert.deepEqual(bounds, ["none", 0, true, true, true, true]);
+    await chat.screenshot({ path: ".test-direct.png" });
+    await chat.locator(".conversation-back").click();
+    await checkFlat(chat, "main .flat-list");
+    await chat.getByLabel("Уведомления", { exact: true }).click();
+    await checkFlat(chat, "main .flat-list");
+    await chat.locator(".oc-nav").getByText("Чат", { exact: true }).click();
     const switcher = chat.getByLabel("Переключить чат");
     assert.equal(await switcher.locator("option").count(), 7);
     await switcher.selectOption({ label: "Флирт" });
