@@ -510,12 +510,12 @@ nav.oc-nav .play-tab svg {
   color: #d7c2fb;
 }
 
-#root > main:has(.friends-empty) {
+#root > main:has(.list-empty) {
   display: flex;
   flex-direction: column;
   padding: 0;
 }
-.friends-empty {
+.list-empty {
   flex: 1;
   display: grid;
   place-items: center;

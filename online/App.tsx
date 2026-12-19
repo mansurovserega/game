@@ -883,6 +883,12 @@ function World({
         (m.recipient === x && m.sender === id) ||
         (m.recipient === id && m.sender === x),
     );
+  const dialogs =
+    page === 6
+      ? others
+          .filter((x) => dm(x.id).length)
+          .sort((a, b) => dm(b.id).at(-1)!.stamp - dm(a.id).at(-1)!.stamp)
+      : [];
   const row = (x: User, chat = false) => (
     <button
       className="row"
@@ -986,11 +992,14 @@ function World({
         ))}
       </nav>
       <main key={page}>
-        {room && page !== 1 && page !== 0 && (
-          <button className="primary" onClick={() => go(1)}>
-            Вернуться · {games[room.kind]}
-          </button>
-        )}
+        {room &&
+          page !== 1 &&
+          page !== 0 &&
+          (page !== 6 || dialogs.length > 0) && (
+            <button className="primary" onClick={() => go(1)}>
+              Вернуться · {games[room.kind]}
+            </button>
+          )}
         {page === 14 ? (
           data.admin && (
             <Panel
@@ -1216,7 +1225,7 @@ function World({
               )}
             </section>
           ) : (
-            <div className="friends-empty">Нет друзей</div>
+            <div className="list-empty">Нет друзей</div>
           )
         ) : page === 3 ? (
           <section>
@@ -1287,14 +1296,14 @@ function World({
             )}
           </section>
         ) : page === 6 ? (
-          <section>
-            <h2>Личные сообщения</h2>
-            {others
-              .filter((x) => dm(x.id).length)
-              .sort((a, b) => dm(b.id).at(-1)!.stamp - dm(a.id).at(-1)!.stamp)
-              .map((x) => row(x, true))}
-            <button onClick={() => go(2)}>Выбрать собеседника</button>
-          </section>
+          dialogs.length ? (
+            <section>
+              <h2>Личные сообщения</h2>
+              {dialogs.map((x) => row(x, true))}
+            </section>
+          ) : (
+            <div className="list-empty">Нет сообщений</div>
+          )
         ) : page === 7 ? (
           <section>
             <h2>Правила Орбиты</h2>

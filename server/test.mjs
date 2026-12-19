@@ -642,6 +642,10 @@ try {
     await recipient.getByText("Отменить заявку").waitFor();
     await friendsTab(recipient);
     await recipient.getByText("Нет друзей", { exact: true }).waitFor();
+    await recipient.getByLabel("Личные сообщения", { exact: true }).click();
+    await recipient.getByText("Нет сообщений", { exact: true }).waitFor();
+    assert.equal(await recipient.locator("main button").count(), 0);
+    await friendsTab(recipient);
     await friendsTab(chat);
     await chat.getByText("Нет друзей", { exact: true }).waitFor();
     await chat.getByLabel("Уведомления", { exact: true }).click();
