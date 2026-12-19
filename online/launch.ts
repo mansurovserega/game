@@ -149,6 +149,22 @@ async function run() {
     if (response.status === 429)
       return fail("Слишком много попыток входа. Повторите через минуту.");
     let result = await response.json();
+    if (result.token && window.parent !== window)
+      void app
+        .vkProfile()
+        .then((profile) =>
+          fetch("/api/session", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              mode: "vk",
+              launch: params,
+              profile,
+              sync: true,
+            }),
+          }),
+        )
+        .catch(() => {});
     if (result.first) {
       try {
         const profile = await Promise.race([

@@ -71,3 +71,10 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS protect_founder ON staff;
 CREATE TRIGGER protect_founder BEFORE UPDATE OR DELETE ON staff FOR EACH ROW EXECUTE FUNCTION orbita.protect_founder();
+CREATE TABLE IF NOT EXISTS profile_data(uid INTEGER PRIMARY KEY REFERENCES account(id),photo TEXT,color TEXT,cover TEXT,online_ms BIGINT NOT NULL DEFAULT 0,last_seen BIGINT,inviter INTEGER REFERENCES account(id));
+CREATE TABLE IF NOT EXISTS profile_edges(sender INTEGER REFERENCES account(id),recipient INTEGER REFERENCES account(id),kind TEXT NOT NULL,PRIMARY KEY(sender,recipient,kind),CHECK(sender<>recipient));
+CREATE TABLE IF NOT EXISTS relationships(lo INTEGER REFERENCES account(id),hi INTEGER REFERENCES account(id),status TEXT,started BIGINT,proposer INTEGER,proposal TEXT,level INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(lo,hi),CHECK(lo<hi));
+CREATE TABLE IF NOT EXISTS game_events(event_id TEXT,uid INTEGER REFERENCES account(id),metric INTEGER,amount INTEGER NOT NULL,PRIMARY KEY(event_id,uid,metric));
+CREATE INDEX IF NOT EXISTS game_totals ON game_events(uid,metric);
+CREATE TABLE IF NOT EXISTS missions(code TEXT PRIMARY KEY,category TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS mission_progress(uid INTEGER REFERENCES account(id),code TEXT REFERENCES missions(code),PRIMARY KEY(uid,code));

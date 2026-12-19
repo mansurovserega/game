@@ -7,6 +7,9 @@ const required = (ok) => {
 const rand = (a) => a[randomInt(a.length)];
 const mob = (r, id) => evil(r.roles[id]);
 const alive = (r) => r.players.filter((x) => !r.dead.includes(x));
+function add(r, id, metric, n = 1) {
+  if (n) (r.metrics ??= []).push([r.nonce, id, metric, n]);
+}
 const phase = (r, p, n, t) => {
   r.phase = p;
   r.until = n ? t + n * 1000 : 0;
@@ -104,6 +107,11 @@ function win(r, t) {
   const live = alive(r),
     red = live.filter((x) => mob(r, x)).length;
   if (!red || red * 2 >= live.length) {
+    for (const x of r.players)
+      if (!r.left.includes(x)) {
+        add(r, x, 9);
+        if (!!mob(r, x) === !!red) add(r, x, red ? 11 : 10);
+      }
     r.news = red ? "Победа мафии" : "Победа города";
     phase(r, "end", 10, t);
     return true;
@@ -198,6 +206,7 @@ function mafia(r, t) {
 }
 function nextPair(r, t) {
   if (!r.pairs.length) {
+    for (const x of r.players) if (!r.left.includes(x)) add(r, x, 4);
     r.news = "Раунд завершён";
     phase(r, "end", 5, t);
     return;
@@ -216,10 +225,24 @@ export function progress(r, t, people) {
         for (const y of r.selected[x] || [])
           if (x < y && r.selected[y]?.includes(x)) r.pairs.push([x, y]);
       }
+      for (const x of r.players) {
+        const sent = r.selected[x] || [];
+        add(r, x, 7, sent.length);
+        add(
+          r,
+          x,
+          6,
+          r.players.filter((y) => r.selected[y]?.includes(x)).length,
+        );
+        add(r, x, 5, sent.filter((y) => r.selected[y]?.includes(x)).length);
+      }
       phase(r, "reveal", 4, t);
     } else if (p === "reveal") nextPair(r, t);
     else if (p === "rate") {
       r.ratings = r.actions;
+      const [a, b] = r.pairs[0];
+      add(r, a, 8, r.actions[b] || 0);
+      add(r, b, 8, r.actions[a] || 0);
       for (const x of r.pairs[0])
         if (!r.ratings[x] && !r.dead.includes(x)) r.dead.push(x);
       phase(r, "scores", 5, t);
@@ -232,6 +255,13 @@ export function progress(r, t, people) {
   if (p === "spin") phase(r, "center", 1, t);
   else if (p === "center") phase(r, "choice", 20, t);
   else if (p === "choice") {
+    for (const x of [r.turn, r.target]) {
+      const other = x === r.turn ? r.target : r.turn;
+      add(r, x, 0);
+      if (r.actions[x]) add(r, x, 1);
+      if (r.actions[other]) add(r, x, 2);
+      if (r.actions[x] && r.actions[other]) add(r, x, 3);
+    }
     r.news =
       r.actions[r.turn] && r.actions[r.target]
         ? "Взаимный поцелуй! 💞"

@@ -1,3 +1,12 @@
+import {
+  recordEvents,
+  interact,
+  guardInteraction,
+  viewProfile,
+  photoURL,
+  flushPresence,
+  startPresence,
+} from "./social.mjs";
 import { adminState, manage, reportCase } from "./admin.mjs";
 import { installVkAuth } from "./vk-auth.mjs";
 import { directory } from "./lobbies.mjs";
@@ -74,6 +83,7 @@ const rooms = new Map(
   }),
 );
 const save = async (r) => {
+  await recordEvents(r);
   await run(
     "INSERT INTO orbita.games VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body",
     r.id,
@@ -94,7 +104,7 @@ app.use((req, res, next) => {
   res.set("X-Content-Type-Options", "nosniff");
   res.set(
     "Content-Security-Policy",
-    "default-src 'self'; connect-src 'self' wss: https://id.vk.ru https://login.vk.ru https://api.vk.ru https://id.vk.com; frame-src 'self' https://id.vk.com https://id.vk.ru https://login.vk.ru; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'",
+    "default-src 'self'; connect-src 'self' wss: https://id.vk.ru https://login.vk.ru https://api.vk.ru https://id.vk.com; frame-src 'self' https://id.vk.com https://id.vk.ru https://login.vk.ru; img-src 'self' data: https://*.userapi.com https://*.vkuserphoto.ru https://*.vk.com https://*.vk.ru; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'",
   );
   next();
 });
@@ -102,7 +112,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "staff-1" });
+    res.json({ ok: true, database, release: "profiles-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -115,10 +125,16 @@ app.use("/api", (_, res, next) => {
       .json({ maintenance: true, error: "Технические работы" });
   next();
 });
-async function vkSession(user, profile, lookup = false) {
+async function vkSession(
+  user,
+  profile,
+  lookup = false,
+  inviter = 0,
+  sync = false,
+) {
   const key = "vk:" + user;
   let a = await one("SELECT id FROM orbita.account WHERE login=?", key);
-  if (!a && lookup) return null;
+  if (!a && (lookup || sync)) return null;
   if (!a) {
     check(
       profile && String(profile.id) === user,
@@ -150,11 +166,28 @@ async function vkSession(user, profile, lookup = false) {
           account.id,
           birth,
         );
+        await run(
+          "INSERT INTO orbita.profile_data(uid,photo,inviter) VALUES(?,?,?)",
+          account.id,
+          photoURL(profile.photo),
+          inviter &&
+            inviter !== account.id &&
+            (await one("SELECT id FROM orbita.account WHERE id=?", inviter))
+            ? inviter
+            : null,
+        );
         await credit(account.id, 1000, "Регистрация", "initial");
         return account;
       }),
     );
   }
+  if (profile && String(profile.id) === user && photoURL(profile.photo))
+    await run(
+      "INSERT INTO orbita.profile_data(uid,photo) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET photo=excluded.photo",
+      a.id,
+      photoURL(profile.photo),
+    );
+  if (sync) return null;
   const token = secret();
   await run("DELETE FROM orbita.sessions WHERE expires<=?", Date.now());
   await run(
@@ -199,7 +232,14 @@ app.post(
           Math.abs(Date.now() / 1000 - Number(vk.get("vk_ts"))) < 3600,
         "VK: проверьте параметры запуска и доступ",
       );
-      const token = await vkSession(user, profile, req.body.lookup === true);
+      const token = await vkSession(
+        user,
+        profile,
+        req.body.lookup === true,
+        Number(/^ref_(\d{1,9})$/.exec(vk.get("vk_ref") || "")?.[1]) || 0,
+        req.body.sync === true,
+      );
+      if (req.body.sync === true) return res.json({ synced: true });
       if (!token) return res.json({ first: true });
       res.set("Cache-Control", "no-store").json({ token });
     } catch (e) {
@@ -222,7 +262,9 @@ const online = () => new Set(clients().map((c) => c.data.uid));
 const people = async () =>
   Object.fromEntries(
     (
-      await all("SELECT id,name,gender,city,bio,created FROM orbita.account")
+      await all(
+        "SELECT id,name,gender,city,bio,created,p.color,p.photo FROM orbita.account LEFT JOIN orbita.profile_data p ON p.uid=id",
+      )
     ).map((a) => [a.id, a]),
   );
 const lobby = await directory({
@@ -249,6 +291,8 @@ const topics = [
 ];
 const personalQueries = {
   me: "SELECT id,balance,day,streak,birthday,tutorial FROM orbita.account LEFT JOIN orbita.onboarding ON uid=id WHERE id=?",
+  offers:
+    "SELECT proposer,proposal FROM orbita.relationships WHERE (lo=? OR hi=?) AND proposer IS NOT NULL AND proposer<>?",
   friends: "SELECT * FROM orbita.friends WHERE sender=? OR recipient=?",
   messages:
     "SELECT * FROM (SELECT * FROM orbita.messages WHERE recipient IS NULL AND id NOT IN (SELECT message_id FROM orbita.hidden_posts WHERE topic=0) ORDER BY id DESC LIMIT 50) general UNION ALL SELECT * FROM (SELECT * FROM orbita.messages WHERE (sender=? AND recipient IS NOT NULL) OR recipient=? ORDER BY id DESC LIMIT 200) personal ORDER BY id",
@@ -266,12 +310,13 @@ const bundle =
     .join(",");
 async function personal(id) {
   if (database === "postgresql") {
-    const row = await one(bundle, id, id, id, id, id, id, id);
+    const row = await one(bundle, ...Array(10).fill(id));
     return { ...row, me: row.me[0] };
   }
   const { me, friends, messages, alerts, ledger } = personalQueries;
   return {
     me: await one(me, id),
+    offers: await all(personalQueries.offers, id, id, id),
     friends: await all(friends, id, id),
     messages: await all(messages, id, id),
     alerts: await all(alerts, id),
@@ -321,6 +366,7 @@ function snapshot(c, users, present, top, details, feeds, access) {
     present: [...present],
     top,
     ...details,
+    profile: c.data.card,
     ...rights,
     topics,
     topic: c.data.topic,
@@ -347,6 +393,7 @@ function broadcast() {
         dirty = false;
         const sockets = clients(),
           present = online();
+        await flushPresence(present);
         if (!sockets.length) return;
         const active = [...new Set(sockets.map((c) => c.data.topic))].filter(
           Boolean,
@@ -370,6 +417,16 @@ function broadcast() {
             ]),
           ),
         ]);
+        await Promise.all(
+          sockets.map(async (c) => {
+            const to = c.data.visiting;
+            c.data.card = to ? await viewProfile(c.data.uid, to) : null;
+            if (c.data.card)
+              c.data.card.topic = sockets.find(
+                (x) => x.data.uid === to && x.data.inChat,
+              )?.data.topic;
+          }),
+        );
         for (const s of access.staff)
           if (users[s.uid]) users[s.uid].rank = s.level;
         const states = new Map(pairs),
@@ -451,6 +508,27 @@ async function command(c, b) {
         ),
         "Отправка сообщений ограничена",
       );
+  }
+  if (b.type === "location") {
+    const to = b.visiting;
+    check(
+      !to ||
+        (Number.isSafeInteger(to) &&
+          to !== id &&
+          (await one("SELECT id FROM orbita.account WHERE id=?", to))),
+    );
+    c.data.visiting = to || 0;
+    c.data.inChat = b.chat === true;
+    return;
+  }
+  if (b.type === "social") return interact(id, b, { alert, credit });
+  if (
+    b.type === "gift" ||
+    b.type === "friend" ||
+    (b.type === "message" && other != null)
+  ) {
+    check(Number.isSafeInteger(other));
+    await guardInteraction(id, other);
   }
   if (b.type === "admin") {
     check(b.action !== "appeal");
@@ -618,15 +696,22 @@ async function command(c, b) {
           )
         ).changes
       )
-        await alert(other, sender.name + " · добавил(а) вас в друзья");
+        await alert(
+          other,
+          (await one(
+            "SELECT 1 FROM orbita.friends WHERE sender=? AND recipient=?",
+            other,
+            id,
+          ))
+            ? "Взаимная дружба · " + sender.name
+            : sender.name + " · добавил(а) вас в друзья",
+        );
       break;
     case "remove":
       await run(
-        "DELETE FROM orbita.friends WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?)",
+        "DELETE FROM orbita.friends WHERE sender=? AND recipient=?",
         id,
         other,
-        other,
-        id,
       );
       break;
     case "join":
@@ -666,6 +751,7 @@ function alivePair(r, a, b) {
   return [a, b].every((x) => r.players.includes(x) && !r.dead.includes(x));
 }
 io.on("connection", (c) => {
+  startPresence(c.data.uid);
   c.data.topic = 0;
   offline.delete(c.data.uid);
   let window = 0,

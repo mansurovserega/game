@@ -428,6 +428,33 @@ try {
   console.log(
     "Network: VK fixture, 10 accounts, sessions, gifts, midnight claim, privacy, games and restart OK",
   );
+
+  const social = (x, y, action, extra = {}) =>
+    act(x, "social", { to: y.s.me.id, action, ...extra });
+  await act(candidate, "location", { visiting: writer.s.me.id });
+  await wait(() => candidate.s.profile?.id === writer.s.me.id);
+  await social(candidate, writer, "like");
+  await wait(() => candidate.s.profile.liked);
+  const prior = writer.s.me.balance;
+  await social(candidate, writer, "transfer", {
+    amount: 2,
+    key: crypto.randomUUID(),
+  });
+  await wait(() => writer.s.me.balance === prior + 2);
+  await social(candidate, writer, "propose", { status: "Супруги" });
+  await social(writer, candidate, "accept");
+  await social(candidate, writer, "upgrade");
+  await social(writer, candidate, "accept");
+  await wait(
+    () =>
+      candidate.s.profile.relation?.status === "Супруги" &&
+      !candidate.s.profile.relation.proposer,
+  );
+  await social(candidate, writer, "end");
+  await social(candidate, writer, "block");
+  await wait(() => candidate.s.profile.restricted);
+  await social(candidate, writer, "unblock");
+  console.log("Social OK");
   if (process.env.EDGE_TEST) {
     const { chromium } = await import("playwright");
     browser = await chromium.launch({ channel: "msedge" });
@@ -634,14 +661,15 @@ try {
     await menu.getByLabel("Закрыть").click();
     await original.click();
     await menu.getByText("Профиль").click();
-    await recipient
-      .locator("main h2")
-      .filter({ hasText: "Игрок 11 · ID" })
-      .waitFor();
-    await recipient.getByText("Дружить", { exact: true }).click();
-    await recipient.getByText("Отменить заявку").waitFor();
+    await recipient.locator(".visitor h2").waitFor();
+    assert.equal(await recipient.locator(".visitor-grid > div").count(), 18);
+    await recipient.screenshot({ path: ".test-profile.png" });
+    await recipient.getByText("Лайк", { exact: true }).click();
+    await recipient.getByText("Дизлайк").click();
+    await recipient.getByText("В друзья", { exact: true }).click();
+    await recipient.getByText("Убрать из друзей").waitFor();
     await friendsTab(recipient);
-    await recipient.getByText("Нет друзей", { exact: true }).waitFor();
+    await recipient.locator("main .row").first().waitFor();
     await recipient.getByLabel("Личные сообщения", { exact: true }).click();
     await recipient.getByText("Нет сообщений", { exact: true }).waitFor();
     assert.equal(await recipient.locator("main button").count(), 0);
@@ -649,8 +677,8 @@ try {
     await friendsTab(chat);
     await chat.getByText("Нет друзей", { exact: true }).waitFor();
     await chat.getByLabel("Уведомления", { exact: true }).click();
-    await chat.getByText("Входящая заявка", { exact: true }).click();
-    await chat.getByText("Принять заявку").click();
+    await chat.getByText("Добавил вас", { exact: true }).click();
+    await chat.getByText("В друзья").click();
     await chat.getByText("Убрать из друзей").waitFor();
     for (const p of [chat, recipient]) {
       await friendsTab(p);

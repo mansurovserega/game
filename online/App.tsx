@@ -1,3 +1,4 @@
+import { Visitor, type VisitorData } from "./Visitor";
 import {
   Banner,
   Panel,
@@ -28,7 +29,6 @@ import {
   ChartColumn,
   Send,
   Shield,
-  Gift,
   MoonStar,
   Sun,
   Check,
@@ -51,6 +51,8 @@ import coin from "@lobehub/fluent-emoji-3d/assets/1fa99.webp";
 const games = { bottle: "Бутылочка", arrows: "Стрелы", mafia: "Мафия" };
 export type Kind = keyof typeof games;
 type User = {
+  photo?: string;
+  color?: string;
   rank?: number;
   id: number;
   name: string;
@@ -99,6 +101,8 @@ type Room = {
   day: number;
 };
 export type State = {
+  profile?: VisitorData | null;
+  offers: { proposer: number; proposal: string }[];
   admin: Admin | null;
   restrictions: Penalty[];
   topics: string[];
@@ -134,10 +138,10 @@ export async function initVK() {
     await bridge.send("VKWebAppInit");
 }
 export async function vkProfile() {
-  const { id, first_name, sex, bdate } = await bridge.send(
+  const { id, first_name, sex, bdate, photo_200 } = await bridge.send(
     "VKWebAppGetUserInfo",
   );
-  return { id, first_name, sex, bdate };
+  return { id, first_name, sex, bdate, photo: photo_200 };
 }
 const cached = new Map<string, string>();
 function face(u: User, n = 42) {
@@ -798,12 +802,14 @@ function Table({
 }
 
 function World({
+  live,
   data,
   cmd,
   logout,
 }: {
   data: State;
   cmd: Cmd;
+  live: boolean;
   logout: () => void;
 }) {
   const [hall, setHall] = useState<"bottle" | "mafia" | null>(null);
@@ -870,7 +876,12 @@ function World({
     incoming = (x: number) =>
       friends.some((f) => f.sender === x && f.recipient === id);
   const others = Object.values(users).filter((x) => x.id !== id);
-  const confirmed = others.filter((x) => own(x.id) && incoming(x.id));
+  const visiting = page === 8 ? who : 0,
+    isChat = page === 13;
+  useEffect(() => {
+    if (live) cmd("location", { visiting, chat: isChat });
+  }, [live, visiting, isChat]);
+  const confirmed = others.filter((x) => own(x.id));
   const requests = others.filter((x) => incoming(x.id) && !own(x.id));
   const matches = confirmed.filter(
     (x) =>
@@ -907,9 +918,9 @@ function World({
             : incoming(x.id)
               ? own(x.id)
                 ? "Друг"
-                : "Входящая заявка"
+                : "Добавил вас"
               : own(x.id)
-                ? "Заявка отправлена"
+                ? "В друзьях"
                 : present.includes(x.id)
                   ? "В сети"
                   : "Не в сети"}
@@ -964,7 +975,7 @@ function World({
           {badge(new Set(unread.map((x) => x.sender)).size)}
         </button>
       </header>
-      {![2, 3, 13].includes(page) && (
+      {![2, 3, 8, 13].includes(page) && (
         <div className="oc-home home-profile">
           <div className="oc-account">
             <button onClick={() => go(3)}>
@@ -993,6 +1004,7 @@ function World({
       </nav>
       <main key={page}>
         {room &&
+          page !== 8 &&
           page !== 1 &&
           page !== 0 &&
           (page !== 6 || dialogs.length > 0) && (
@@ -1270,9 +1282,20 @@ function World({
         ) : page === 5 ? (
           <section>
             <h2>Уведомления</h2>
+            {data.offers?.map((o) => (
+              <button
+                key={o.proposer}
+                onClick={() => {
+                  W(o.proposer);
+                  go(8);
+                }}
+              >
+                {users[o.proposer].name} · {o.proposal} · Открыть профиль
+              </button>
+            ))}
             {requests.length > 0 && (
               <>
-                <h3>Заявки в друзья</h3>
+                <h3>Добавили вас</h3>
                 {requests.map((x) => row(x))}
               </>
             )}
@@ -1292,6 +1315,7 @@ function World({
                 Прочитать все
               </button>
             ) : (
+              !data.offers?.length &&
               !requests.length && <p>Уведомлений пока нет</p>
             )}
           </section>
@@ -1318,34 +1342,18 @@ function World({
             </p>
           </section>
         ) : page === 8 ? (
-          <section>
-            {face(other, 86)}
-            <h2>
-              {other.name} · ID {who} {other.rank && roles[other.rank]}
-            </h2>
-            <p>
-              {other.city} · {present.includes(who) ? "В сети" : "Не в сети"}
-            </p>
-            <p>{other.bio}</p>
-            <button className="primary" onClick={() => go(9)}>
-              Написать
-            </button>
-            <button
-              onClick={() => cmd(own(who) ? "remove" : "friend", { to: who })}
-            >
-              {own(who)
-                ? incoming(who)
-                  ? "Убрать из друзей"
-                  : "Отменить заявку"
-                : incoming(who)
-                  ? "Принять заявку"
-                  : "Дружить"}
-            </button>
-            <button onClick={() => go(10)}>
-              <Gift />
-              Подарок
-            </button>
-          </section>
+          <Visitor
+            key={who}
+            data={data}
+            who={who}
+            go={go}
+            cmd={cmd}
+            face={face}
+            open={(x) => {
+              W(x);
+              go(x === id ? 3 : 8);
+            }}
+          />
         ) : page === 9 ? (
           <>
             <button onClick={() => go(6)}>
@@ -1516,6 +1524,7 @@ function App({ startup }: { startup: Startup }) {
         </div>
       ) : data ? (
         <World
+          live={live}
           data={data}
           cmd={cmd}
           logout={() => {

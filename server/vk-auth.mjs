@@ -108,6 +108,7 @@ export function installVkAuth(app, session, request = fetch) {
       const token = await session(String(auth.user_id), {
         id: user.user_id,
         first_name: user.first_name,
+        photo: user.avatar,
         sex: Number(user.sex),
         bdate: user.birthday || user.bdate,
       });

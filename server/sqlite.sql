@@ -39,3 +39,10 @@ CREATE TABLE IF NOT EXISTS staff_cases(id TEXT PRIMARY KEY,kind TEXT NOT NULL,au
 CREATE TABLE IF NOT EXISTS restrictions(id TEXT PRIMARY KEY,actor INTEGER NOT NULL,target INTEGER NOT NULL,kind TEXT NOT NULL,topic INTEGER NOT NULL,expires BIGINT NOT NULL,reason TEXT NOT NULL,stamp BIGINT NOT NULL);
 CREATE INDEX IF NOT EXISTS restriction_user ON restrictions(target,expires);
 CREATE TABLE IF NOT EXISTS hidden_posts(topic INTEGER NOT NULL,message_id BIGINT NOT NULL,stamp BIGINT NOT NULL,PRIMARY KEY(topic,message_id));
+CREATE TABLE IF NOT EXISTS profile_data(uid INTEGER PRIMARY KEY REFERENCES account(id),photo TEXT,color TEXT,cover TEXT,online_ms BIGINT NOT NULL DEFAULT 0,last_seen BIGINT,inviter INTEGER REFERENCES account(id));
+CREATE TABLE IF NOT EXISTS profile_edges(sender INTEGER REFERENCES account(id),recipient INTEGER REFERENCES account(id),kind TEXT NOT NULL,PRIMARY KEY(sender,recipient,kind),CHECK(sender<>recipient));
+CREATE TABLE IF NOT EXISTS relationships(lo INTEGER REFERENCES account(id),hi INTEGER REFERENCES account(id),status TEXT,started BIGINT,proposer INTEGER,proposal TEXT,level INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(lo,hi),CHECK(lo<hi));
+CREATE TABLE IF NOT EXISTS game_events(event_id TEXT,uid INTEGER REFERENCES account(id),metric INTEGER,amount INTEGER NOT NULL,PRIMARY KEY(event_id,uid,metric));
+CREATE INDEX IF NOT EXISTS game_totals ON game_events(uid,metric);
+CREATE TABLE IF NOT EXISTS missions(code TEXT PRIMARY KEY,category TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS mission_progress(uid INTEGER REFERENCES account(id),code TEXT REFERENCES missions(code),PRIMARY KEY(uid,code));
