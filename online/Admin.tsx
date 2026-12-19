@@ -28,6 +28,7 @@ const descriptions = [
   "Управление проектом",
 ];
 const actions: Record<string, string> = {
+  pin: "Закрепление сообщения",
   reset: "Сброс профиля",
   game: "Запрет на игры",
   post: "Запрет на должность",
@@ -951,7 +952,9 @@ export function Panel({
                     ? "Отстранён"
                     : x.level >= 2
                       ? "Все чаты"
-                      : data.topics[x.scope] || "Без привязки"}
+                      : x.scope > 7
+                        ? "Архивный чат"
+                        : data.topics[x.scope] || "Без привязки"}
                 </small>
               </section>
             ))}

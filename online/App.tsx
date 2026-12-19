@@ -100,6 +100,18 @@ export type State = {
   admin: Admin | null;
   restrictions: Penalty[];
   topics: string[];
+  participants: number[][];
+  chatPrefs: {
+    topic: number;
+    favorite: number;
+    muted: number;
+    last_read: number;
+  }[];
+  unreadTopics: { topic: number; total: number }[];
+  chatExtras?: {
+    pin?: Message;
+    reactions: { message_id: number; emoji: string; total: number }[];
+  };
   topic: number;
   feed?: Message[];
   rooms: Meta[];
@@ -299,7 +311,135 @@ const shortName = (name: string) =>
     .slice(0, 6)
     .join("")
     .trimEnd();
+
+const channels = [
+  ["🪐", "Главный общий чат"],
+  ["✨", "Для новичков"],
+  ["💗", "Флирт и знакомства"],
+  ["🌙", "Разговоры по душам"],
+  ["☄️", "Чат свободы"],
+  ["📻", "Чат радио"],
+  ["🌟", "Поиск друзей"],
+  ["🆘", "Помощь по приложению"],
+];
+function ChannelBar({
+  data: d,
+  cmd,
+  open,
+}: {
+  data: State;
+  cmd: Cmd;
+  open: (x: number) => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null),
+    [people, P] = useState(false);
+  const t = d.topic,
+    members = d.participants[t] || [],
+    pref = (i: number) => d.chatPrefs.find((x) => x.topic === i);
+  function show(list: boolean) {
+    P(list);
+    dialog.current?.showModal();
+  }
+  const toggle = (topic: number, field: "muted" | "favorite") =>
+    cmd("chatPref", { topic, field, value: pref(topic)?.[field] ? 0 : 1 });
+  const pin = d.chatExtras?.pin;
+  return (
+    <>
+      <div className="channel-head">
+        <button aria-label="Переключить чат" onClick={() => show(false)}>
+          {channels[t][0]} {d.topics[t]} ⌄
+        </button>
+        <button onClick={() => show(true)}>{members.length} онлайн</button>
+      </div>
+      {pin && (
+        <div className="channel-pin">
+          📌 {d.users[pin.sender]?.name} · {pin.body}
+        </div>
+      )}
+      <dialog
+        className="directory"
+        ref={dialog}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) dialog.current?.close();
+        }}
+      >
+        <article>
+          <div className="channel-head">
+            <b>{people ? "Сейчас в чате" : "Чаты"}</b>
+            <button
+              aria-label="Закрыть список"
+              onClick={() => dialog.current?.close()}
+            >
+              ✕
+            </button>
+          </div>
+          {people
+            ? members.map((id) => (
+                <button
+                  key={id}
+                  className="row"
+                  onClick={() => {
+                    dialog.current?.close();
+                    open(id);
+                  }}
+                >
+                  {face(d.users[id], 38)}
+                  <b style={{ color: d.users[id].color }}>{d.users[id].name}</b>
+                </button>
+              ))
+            : d.topics
+                .map((_, i) => i)
+                .sort(
+                  (a, b) => (pref(b)?.favorite || 0) - (pref(a)?.favorite || 0),
+                )
+                .map((i) => (
+                  <div className="channel-row" key={i}>
+                    <button
+                      className="channel-title"
+                      aria-current={i === t ? "true" : undefined}
+                      onClick={async () => {
+                        if (i === t || (await cmd("topic", { topic: i })))
+                          dialog.current?.close();
+                      }}
+                    >
+                      <span>{channels[i][0]}</span>
+                      <span>
+                        <b>{d.topics[i]}</b>
+                        <small>{channels[i][1]}</small>
+                        <small>
+                          {d.participants[i]?.length || 0} онлайн{" "}
+                          {i !== t &&
+                          d.unreadTopics.find((x) => x.topic === i)?.total
+                            ? " · +" +
+                              d.unreadTopics.find((x) => x.topic === i)?.total
+                            : ""}
+                        </small>
+                      </span>
+                    </button>
+                    <button
+                      aria-label={"Избранное · " + d.topics[i]}
+                      aria-pressed={!!pref(i)?.favorite}
+                      onClick={() => toggle(i, "favorite")}
+                    >
+                      {pref(i)?.favorite ? "★" : "☆"}
+                    </button>
+                    <button
+                      aria-label={"Без уведомлений · " + d.topics[i]}
+                      aria-pressed={!!pref(i)?.muted}
+                      onClick={() => toggle(i, "muted")}
+                    >
+                      {pref(i)?.muted ? "🔕" : "🔔"}
+                    </button>
+                  </div>
+                ))}
+        </article>
+      </dialog>
+    </>
+  );
+}
 function Chat({
+  channel,
+  gift,
   hide,
   me,
   report,
@@ -309,15 +449,28 @@ function Chat({
   visit,
   enabled = true,
 }: {
+  channel?: { data: State; cmd: Cmd };
+  gift?: (x: number) => void;
   items: Message[];
   me?: number;
   hide?: (id: number, reason: string) => Promise<boolean>;
   report?: (id: number, reason: string) => Promise<boolean>;
-  send: (body: string, replyId?: number) => Promise<boolean>;
+  send: (
+    body: string,
+    replyId?: number,
+    mentionId?: number,
+  ) => Promise<boolean>;
   users: State["users"];
   visit?: (id: number) => void;
   enabled?: boolean;
 }) {
+  const topic = channel?.data.topic,
+    extras = channel?.data.chatExtras,
+    rank = channel?.data.admin;
+  const canPin =
+    rank?.permissions.includes("pin") &&
+    (rank.level >= 2 || rank.scope === -1 || rank.scope === topic);
+  const mention = useRef<Message | null>(null);
   const [selected, select] = useState<Message | null>(null),
     [reply, setReply] = useState<Message | null>(null),
     [stage, setStage] = useState<
@@ -368,7 +521,16 @@ function Chat({
             </>
           );
           return (
-            <div key={m.id}>
+            <div key={m.id} className={visit ? "public-line" : undefined}>
+              {visit && (
+                <button
+                  className="chat-avatar"
+                  aria-label={"Профиль · " + users[m.sender].name}
+                  onClick={() => visit(m.sender)}
+                >
+                  {face(users[m.sender], 32)}
+                </button>
+              )}
               {visit ? (
                 <button
                   type="button"
@@ -380,6 +542,13 @@ function Chat({
                   }}
                 >
                   {line}
+                  {extras?.reactions
+                    .filter((x) => x.message_id === m.id)
+                    .map((x) => (
+                      <small key={x.emoji}>
+                        {x.emoji} {x.total}
+                      </small>
+                    ))}
                 </button>
               ) : (
                 <div className="chat-line">{line}</div>
@@ -391,7 +560,17 @@ function Chat({
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          if (text.trim() && (await send(text, reply?.id)))
+          if (
+            text.trim() &&
+            (await send(
+              text,
+              reply?.id,
+              mention.current &&
+                text.startsWith("@" + users[mention.current.sender].name + " ")
+                ? mention.current.id
+                : undefined,
+            ))
+          )
             S((current) => (current === text ? "" : current));
         }}
       >
@@ -481,6 +660,69 @@ function Chat({
                 </>
               ) : (
                 <>
+                  <div className="reaction-bar">
+                    {["❤️", "👍", "😂", "🔥"].map((emoji) => (
+                      <button
+                        key={emoji}
+                        onClick={() => {
+                          channel?.cmd("react", {
+                            topic,
+                            messageId: selected.id,
+                            emoji,
+                          });
+                          close();
+                        }}
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                  {canPin && (
+                    <button
+                      onClick={() => {
+                        const remove = extras?.pin?.id === selected.id;
+                        channel?.cmd("admin", {
+                          action: "pin",
+                          topic,
+                          messageId: selected.id,
+                          remove,
+                          reason: remove ? "Открепить" : "Закрепить",
+                        });
+                        close();
+                      }}
+                    >
+                      {extras?.pin?.id === selected.id
+                        ? "Открепить"
+                        : "Закрепить"}
+                    </button>
+                  )}
+                  {selected.sender !== me && (
+                    <>
+                      <button
+                        onClick={() => {
+                          close();
+                          gift?.(selected.sender);
+                        }}
+                      >
+                        Подарок
+                      </button>
+                      <button
+                        onClick={() => {
+                          mention.current = selected;
+                          S((v) =>
+                            ("@" + users[selected.sender].name + " " + v).slice(
+                              0,
+                              300,
+                            ),
+                          );
+                          close();
+                          input.current?.focus();
+                        }}
+                      >
+                        Упомянуть
+                      </button>
+                    </>
+                  )}
                   <button
                     onClick={() => {
                       setReply(selected);
@@ -923,6 +1165,22 @@ function World({
   useEffect(() => {
     if (live) cmd("location", { visiting, chat: isChat });
   }, [live, visiting, isChat]);
+  const latest = (
+    data.topic ? data.feed : messages.filter((m) => !m.recipient)
+  )?.at(-1)?.id;
+  useEffect(() => {
+    if (live && isChat && latest)
+      cmd("chatPref", { topic: data.topic, field: "last_read", value: latest });
+  }, [live, isChat, data.topic, latest]);
+  const unseen = data.unreadTopics.reduce(
+    (n, x) =>
+      n +
+      (data.chatPrefs.some((p) => p.topic === x.topic && p.muted) ||
+      (isChat && x.topic === data.topic)
+        ? 0
+        : Number(x.total)),
+    0,
+  );
   const confirmed = others.filter((x) => own(x.id));
   const requests = others.filter((x) => incoming(x.id) && !own(x.id));
   const matches = confirmed.filter(
@@ -1046,7 +1304,10 @@ function World({
             onClick={() => go(n)}
           >
             <Icon />
-            {label}
+            {n === 13 && unseen > 0 && (
+              <small className="chat-count">{Math.min(99, unseen)}</small>
+            )}
+            <span>{label}</span>
           </button>
         ))}
       </nav>
@@ -1143,7 +1404,7 @@ function World({
                 <span className="oc-label">Закрытый тест</span>
                 <strong>Играем вместе</strong>
                 <small>
-                  Заходите в общий чат и собирайте компанию для игры.
+                  Заходите в чат «Орбита» и собирайте компанию для игры.
                 </small>
                 <img src={planet} />
               </button>
@@ -1229,23 +1490,20 @@ function World({
           )
         ) : page === 13 ? (
           <div className="chat-screen public-chat">
-            <label className="topic-switch">
-              <MessageSquareText size={18} />
-              <select
-                aria-label="Переключить чат"
-                value={data.topic}
-                onChange={(e) =>
-                  cmd("topic", { topic: Number(e.target.value) })
-                }
-              >
-                {data.topics.map((title, index) => (
-                  <option key={title} value={index}>
-                    {title}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ChannelBar
+              data={data}
+              cmd={cmd}
+              open={(x) => {
+                W(x);
+                go(x === id ? 3 : 8);
+              }}
+            />
             <Chat
+              channel={{ data, cmd }}
+              gift={(x) => {
+                W(x);
+                go(10);
+              }}
               key={data.topic}
               me={id}
               hide={
@@ -1273,8 +1531,8 @@ function World({
                   ? (data.feed ?? [])
                   : messages.filter((m) => !m.recipient)
               }
-              send={(body, replyId) =>
-                cmd("message", { body, replyId, topic: data.topic })
+              send={(body, replyId, mentionId) =>
+                cmd("message", { body, replyId, mentionId, topic: data.topic })
               }
             />
           </div>

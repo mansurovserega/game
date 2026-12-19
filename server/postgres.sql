@@ -59,7 +59,7 @@ CREATE INDEX IF NOT EXISTS restriction_user ON restrictions(target,expires);
 CREATE TABLE IF NOT EXISTS hidden_posts(topic INTEGER NOT NULL,message_id BIGINT NOT NULL,stamp BIGINT NOT NULL,PRIMARY KEY(topic,message_id));
 INSERT INTO staff_cases(id,kind,author,target,topic,message_id,body,stamp)
 SELECT 'report-'||r.reporter||'-'||r.topic||'-'||r.message_id,'report',r.reporter,COALESCE(m.sender,t.sender),r.topic,r.message_id,COALESCE(r.reason,'Жалоба'),r.stamp
-FROM chat_reports r LEFT JOIN messages m ON r.topic=0 AND m.id=r.message_id AND m.recipient IS NULL LEFT JOIN topic_messages t ON t.topic=r.topic AND t.id=r.message_id WHERE COALESCE(m.sender,t.sender) IS NOT NULL ON CONFLICT DO NOTHING;
+FROM chat_reports r LEFT JOIN messages m ON r.topic=0 AND m.id=r.message_id AND m.recipient IS NULL LEFT JOIN topic_messages t ON t.topic=r.topic AND t.id=r.message_id WHERE COALESCE(m.sender,t.sender) IS NOT NULL AND NOT EXISTS(SELECT 1 FROM staff_cases c WHERE c.kind='report' AND c.author=r.reporter AND c.topic=r.topic AND c.message_id=r.message_id) ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS staff_migrations(name TEXT PRIMARY KEY);
 WITH initial AS (INSERT INTO staff_migrations VALUES ('orbita-founder') ON CONFLICT DO NOTHING RETURNING name)
 INSERT INTO staff(uid,level,is_founder,appointed) SELECT id,4,1,EXTRACT(EPOCH FROM now())*1000 FROM account,initial WHERE id=1 ON CONFLICT DO NOTHING;
@@ -100,3 +100,8 @@ CREATE TRIGGER number_staff AFTER INSERT ON staff FOR EACH ROW EXECUTE FUNCTION 
 CREATE OR REPLACE FUNCTION orbita.lock_staff_number() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Permanent staff number'; END $$;
 DROP TRIGGER IF EXISTS permanent_staff_number ON staff_numbers;
 CREATE TRIGGER permanent_staff_number BEFORE UPDATE OR DELETE ON staff_numbers FOR EACH ROW EXECUTE FUNCTION orbita.lock_staff_number();
+
+CREATE TABLE IF NOT EXISTS chat_migrations(name TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS chat_prefs(uid INTEGER REFERENCES account(id),topic INTEGER,last_read BIGINT DEFAULT 0,favorite INTEGER DEFAULT 0,muted INTEGER DEFAULT 0,PRIMARY KEY(uid,topic));
+CREATE TABLE IF NOT EXISTS chat_reactions(topic INTEGER,message_id BIGINT,uid INTEGER REFERENCES account(id),emoji TEXT,PRIMARY KEY(topic,message_id,uid));
+CREATE TABLE IF NOT EXISTS chat_pins(topic INTEGER PRIMARY KEY,message_id BIGINT);

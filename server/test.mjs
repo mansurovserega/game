@@ -371,6 +371,31 @@ try {
   await act(writer, "message", { body: "Проверка", topic: 4 });
   await wait(() => restored.s.feed?.length);
   const messageId = restored.s.feed[0].id;
+  await act(restored, "location", { chat: true });
+  await act(restored, "react", { topic: 4, messageId, emoji: "🔥" });
+  await act(candidate, "admin", {
+    action: "pin",
+    topic: 4,
+    messageId,
+    reason: "Закрепить",
+  });
+  await wait(
+    () =>
+      restored.s.chatExtras?.pin?.id === messageId &&
+      restored.s.chatExtras.reactions.length === 1,
+  );
+  await act(restored, "chatPref", {
+    topic: 4,
+    field: "last_read",
+    value: messageId,
+  });
+  await wait(() => !restored.s.unreadTopics.some((x) => x.topic === 4));
+  await act(restored, "location", { chat: false });
+  assert(
+    (await restored.emitWithAck("command", { type: "topic", topic: 104 }))
+      .error,
+  );
+
   await act(restored, "report", { topic: 4, messageId, reason: "Флуд" });
   await wait(() => candidate.s.admin.count === 1);
   assert(!("evidence" in candidate.s.admin.queue[0]));
@@ -533,6 +558,27 @@ try {
   await act(founder, "admin", { ...appoint, level: 0 });
   await wait(() => !candidate.s.admin);
   const chief = await connect((await auth(vk)).token);
+  await act(chief, "topic", { topic: 7 });
+  await act(writer, "topic", { topic: 7 });
+  await act(writer, "message", { topic: 7, body: "Помощь" });
+  await wait(() => chief.s.feed?.some((x) => x.body === "Помощь"));
+  const mention = {
+    topic: 7,
+    body: "@" + chief.s.users[writer.s.me.id].name + " тест",
+    mentionId: chief.s.feed.at(-1).id,
+  };
+  await act(chief, "message", mention);
+  await wait(() =>
+    writer.s.alerts.some((x) => x.body.includes("упоминает вас")),
+  );
+  await act(writer, "chatPref", { topic: 7, field: "muted", value: 1 });
+  await act(chief, "message", mention);
+  await wait(() => writer.s.feed?.length === 3);
+  assert.equal(
+    writer.s.alerts.filter((x) => x.body.includes("упоминает вас")).length,
+    1,
+  );
+
   const last = chief.s.admin.history.at(-1),
     page = { type: "olderAudit", stamp: last.stamp, before: last.id };
   const older = await chief.emitWithAck("command", page);
@@ -1067,18 +1113,26 @@ try {
     await checkFlat(chat, "main .flat-list");
     await chat.locator(".oc-nav").getByText("Чат", { exact: true }).click();
     const switcher = chat.getByLabel("Переключить чат");
-    assert.equal(await switcher.locator("option").count(), 7);
-    await switcher.selectOption({ label: "Флирт" });
+    await switcher.click();
+    assert.equal(await chat.locator(".channel-title").count(), 8);
+    await chat.screenshot({ path: ".test-channels.png" });
+    await chat
+      .locator(".channel-title")
+      .filter({ hasText: "Радиоволна" })
+      .click();
     await chat.getByText("Здесь пока нет сообщений").waitFor();
     await chat.locator(".talk input").fill("В другом канале");
     await chat.locator(".talk input").press("Enter");
     await chat.getByText("В другом канале").waitFor();
     assert.equal(await pages[1].getByText("В другом канале").count(), 0);
+    await pages[1].getByLabel("Переключить чат").click();
     await pages[1]
-      .getByLabel("Переключить чат")
-      .selectOption({ label: "Флирт" });
+      .locator(".channel-title")
+      .filter({ hasText: "Радиоволна" })
+      .click();
     await pages[1].getByText("В другом канале").waitFor();
-    await switcher.selectOption({ label: "Общий" });
+    await switcher.click();
+    await chat.locator(".channel-title").filter({ hasText: "Орбита" }).click();
     await chat.getByText("Онлайн работает").waitFor();
     for (const p of pages) {
       await p.getByText("Играть", { exact: true }).click();

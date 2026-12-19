@@ -120,7 +120,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "head-audit-1" });
+    res.json({ ok: true, database, release: "space-chats-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -291,15 +291,19 @@ const lobby = await directory({
 });
 const roomOf = lobby.current;
 const topics = [
-  "Общий",
-  "Знакомства",
-  "Новички",
-  "Флирт",
-  "Бутылочка",
-  "Мафия",
-  "Стелы",
+  "Орбита",
+  "Млечный путь",
+  "Венера",
+  "Тёмная сторона Луны",
+  "Невесомость",
+  "Радиоволна",
+  "Созвездие",
+  "Сигнал SOS",
 ];
 const personalQueries = {
+  chatPrefs: "SELECT * FROM orbita.chat_prefs WHERE uid=?",
+  unreadTopics:
+    "SELECT m.topic,count(*) AS total FROM (SELECT 0 AS topic,id,sender FROM orbita.messages WHERE recipient IS NULL UNION ALL SELECT topic,id,sender FROM orbita.topic_messages WHERE topic<=7) m LEFT JOIN orbita.chat_prefs p ON p.topic=m.topic AND p.uid=? WHERE m.sender<>? AND m.id>COALESCE(p.last_read,0) AND NOT EXISTS(SELECT 1 FROM orbita.hidden_posts h WHERE h.topic=m.topic AND h.message_id=m.id) GROUP BY m.topic",
   me: "SELECT id,balance,day,streak,birthday,tutorial FROM orbita.account LEFT JOIN orbita.onboarding ON uid=id WHERE id=?",
   offers:
     "SELECT proposer,proposal FROM orbita.relationships WHERE (lo=? OR hi=?) AND proposer IS NOT NULL AND proposer<>?",
@@ -315,16 +319,19 @@ const bundle =
   "SELECT " +
   Object.entries(personalQueries)
     .map(
-      ([key, q]) => "ARRAY(SELECT row_to_json(t) FROM (" + q + ") t) AS " + key,
+      ([key, q]) =>
+        "ARRAY(SELECT row_to_json(t) FROM (" + q + ') t) AS "' + key + '"',
     )
     .join(",");
 async function personal(id) {
   if (database === "postgresql") {
-    const row = await one(bundle, ...Array(10).fill(id));
+    const row = await one(bundle, ...Array(13).fill(id));
     return { ...row, me: row.me[0] };
   }
   const { me, friends, messages, alerts, ledger } = personalQueries;
   return {
+    chatPrefs: await all(personalQueries.chatPrefs, id),
+    unreadTopics: await all(personalQueries.unreadTopics, id, id),
     me: await one(me, id),
     offers: await all(personalQueries.offers, id, id, id),
     friends: await all(friends, id, id),
@@ -411,6 +418,17 @@ function snapshot(c, users, present, top, details, feeds, access, visibility) {
     ...rights,
     topics,
     topic: c.data.topic,
+    participants: topics.map((_, i) => [
+      ...new Set(
+        clients()
+          .filter(
+            (x) =>
+              x.data.inChat && x.data.topic === i && !hidden.has(x.data.uid),
+          )
+          .map((x) => x.data.uid),
+      ),
+    ]),
+    chatExtras: c.data.extras,
     feed: feeds.get(c.data.topic),
     rewards,
     room: r ? lobby.room(r, id, users) : null,
@@ -464,8 +482,20 @@ function broadcast() {
               ]),
             ),
           ]);
+        const extras = new Map(
+          await Promise.all(
+            [
+              ...new Set(
+                sockets.filter((x) => x.data.inChat).map((x) => x.data.topic),
+              ),
+            ].map(async (t) => [t, await chatExtras(t)]),
+          ),
+        );
         await Promise.all(
           sockets.map(async (c) => {
+            c.data.extras = c.data.inChat
+              ? extras.get(c.data.topic)
+              : undefined;
             const to = c.data.visiting;
             c.data.card = to ? await viewProfile(c.data.uid, to) : null;
             if (c.data.card) await decorate(c.data.card, c.data.uid);
@@ -524,6 +554,38 @@ io.use(async (c, next) => {
 });
 const offline = new Map();
 const exitRoom = lobby.exit;
+async function chatExtras(topic) {
+  const table = topic ? "orbita.topic_messages" : "orbita.messages";
+  const where = topic ? "topic=?" : "recipient IS NULL";
+  const args = topic ? [topic] : [];
+  const visible =
+    " AND NOT EXISTS(SELECT 1 FROM orbita.hidden_posts h WHERE h.topic=? AND h.message_id=m.id)";
+  const [pin, reactions] = await Promise.all([
+    one(
+      "SELECT id,body,sender FROM " +
+        table +
+        " m WHERE " +
+        where +
+        " AND id=(SELECT message_id FROM orbita.chat_pins WHERE topic=?)" +
+        visible,
+      ...args,
+      topic,
+      topic,
+    ),
+    all(
+      "SELECT message_id,emoji,count(*) AS total FROM orbita.chat_reactions WHERE topic=? AND message_id IN (SELECT id FROM " +
+        table +
+        " m WHERE " +
+        where +
+        visible +
+        " ORDER BY id DESC LIMIT 50) GROUP BY message_id,emoji",
+      topic,
+      ...args,
+      topic,
+    ),
+  ]);
+  return { pin, reactions };
+}
 async function publicAuthor(topic, messageId) {
   check(Number.isSafeInteger(messageId) && messageId > 0);
   const original = topic
@@ -570,7 +632,7 @@ async function command(c, b) {
         "Вход в игру запрещён",
       );
     }
-    if (b.type === "message" && other == null)
+    if ((b.type === "message" && other == null) || b.type === "react")
       check(
         !limits.some(
           (x) =>
@@ -690,6 +752,55 @@ async function command(c, b) {
       });
       break;
     }
+    case "chatPref": {
+      check(Number.isInteger(b.topic) && !!topics[b.topic]);
+      check(["favorite", "muted", "last_read"].includes(b.field));
+      if (b.field === "last_read") {
+        check(c.data.inChat && b.topic === c.data.topic);
+        await publicAuthor(b.topic, b.value);
+      } else check(b.value === 0 || b.value === 1);
+      const field = b.field;
+      await run(
+        "INSERT INTO orbita.chat_prefs(uid,topic," +
+          field +
+          ") VALUES(?,?,?) ON CONFLICT(uid,topic) DO UPDATE SET " +
+          field +
+          "=excluded." +
+          field +
+          (field === "last_read"
+            ? " WHERE chat_prefs.last_read<excluded.last_read"
+            : ""),
+        id,
+        b.topic,
+        b.value,
+      );
+      break;
+    }
+    case "react": {
+      check(
+        c.data.topic === b.topic && ["❤️", "👍", "😂", "🔥"].includes(b.emoji),
+      );
+      await publicAuthor(b.topic, b.messageId);
+      if (
+        !(
+          await run(
+            "DELETE FROM orbita.chat_reactions WHERE topic=? AND message_id=? AND uid=? AND emoji=?",
+            b.topic,
+            b.messageId,
+            id,
+            b.emoji,
+          )
+        ).changes
+      )
+        await run(
+          "INSERT INTO orbita.chat_reactions VALUES(?,?,?,?) ON CONFLICT(topic,message_id,uid) DO UPDATE SET emoji=excluded.emoji",
+          b.topic,
+          b.messageId,
+          id,
+          b.emoji,
+        );
+      break;
+    }
     case "topic":
       check(
         Number.isInteger(b.topic) && b.topic >= 0 && b.topic < topics.length,
@@ -728,6 +839,38 @@ async function command(c, b) {
           b.replyId == null
             ? null
             : await publicAuthor(c.data.topic, b.replyId);
+        if (b.mentionId != null) {
+          const to = await publicAuthor(c.data.topic, b.mentionId);
+          const mentioned = await one(
+            "SELECT name FROM orbita.account WHERE id=?",
+            to,
+          );
+          if (
+            to !== id &&
+            typeof b.body === "string" &&
+            b.body.startsWith("@" + mentioned.name + " ") &&
+            !(await one(
+              "SELECT 1 FROM orbita.chat_prefs WHERE uid=? AND topic=? AND muted=1",
+              to,
+              c.data.topic,
+            )) &&
+            !(await one(
+              "SELECT 1 FROM orbita.profile_edges WHERE kind='block' AND ((sender=? AND recipient=?) OR (sender=? AND recipient=?))",
+              id,
+              to,
+              to,
+              id,
+            ))
+          )
+            await alert(
+              to,
+              (await one("SELECT name FROM orbita.account WHERE id=?", id))
+                .name +
+                " упоминает вас в чате «" +
+                topics[c.data.topic] +
+                "»",
+            );
+        }
         if (c.data.topic) {
           await run(
             "INSERT INTO orbita.topic_messages(topic,sender,body,stamp,reply_to) VALUES(?,?,?,?,?)",

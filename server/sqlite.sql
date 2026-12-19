@@ -61,3 +61,8 @@ CREATE TABLE IF NOT EXISTS log_roles(entry TEXT PRIMARY KEY REFERENCES staff_log
 CREATE TRIGGER IF NOT EXISTS number_staff AFTER INSERT ON staff WHEN NOT EXISTS(SELECT 1 FROM staff_numbers WHERE uid=NEW.uid) BEGIN INSERT INTO staff_numbers(uid) VALUES(NEW.uid); END;
 CREATE TRIGGER IF NOT EXISTS permanent_staff_number BEFORE UPDATE ON staff_numbers BEGIN SELECT RAISE(ABORT,'Permanent staff number'); END;
 CREATE TRIGGER IF NOT EXISTS keep_staff_number BEFORE DELETE ON staff_numbers BEGIN SELECT RAISE(ABORT,'Permanent staff number'); END;
+
+CREATE TABLE IF NOT EXISTS chat_migrations(name TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS chat_prefs(uid INTEGER REFERENCES account(id),topic INTEGER,last_read BIGINT DEFAULT 0,favorite INTEGER DEFAULT 0,muted INTEGER DEFAULT 0,PRIMARY KEY(uid,topic));
+CREATE TABLE IF NOT EXISTS chat_reactions(topic INTEGER,message_id BIGINT,uid INTEGER REFERENCES account(id),emoji TEXT,PRIMARY KEY(topic,message_id,uid));
+CREATE TABLE IF NOT EXISTS chat_pins(topic INTEGER PRIMARY KEY,message_id BIGINT);

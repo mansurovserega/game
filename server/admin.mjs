@@ -6,6 +6,7 @@ const allow = (ok, msg = "Нет полномочий") => {
 const permissions = (level, founder) => [
   "mute",
   "reset",
+  "pin",
   ...(level >= 3
     ? ["warn", "hide", "ban", "game", "post", "coins", "verify"]
     : []),
@@ -315,297 +316,316 @@ export async function manage(
   } else {
     allow(reason, "Укажите причину");
     const scoped = s.level >= 2 || s.scope === -1 || s.scope === b.topic;
-    if (action === "hide") {
+    if (action === "pin") {
       allow(scoped && Number.isInteger(b.topic) && topics[b.topic]);
       target = await publicAuthor(b.topic, b.messageId);
-    }
-    allow(
-      Number.isSafeInteger(target) &&
-        target !== id &&
-        (await one("SELECT id FROM orbita.account WHERE id=?", target)),
-    );
-    const t = roles.get(target);
-    allow(
-      !t?.is_founder &&
-        (!t ||
-          t.level < s.level ||
-          (s.is_founder &&
-            t.level === 4 &&
-            ["role", "suspend"].includes(action))),
-    );
-    switch (action) {
-      case "role":
-        allow(
-          Number.isInteger(b.level) &&
-            b.level >= 0 &&
-            (b.level < s.level || (s.is_founder && b.level === 4)),
-        );
-        const scope = b.level === 1 ? b.topic : -1;
-        allow(scope === -1 || (Number.isInteger(scope) && topics[scope]));
-        if (b.level === 1 || b.level === 2)
-          allow(
-            !(await one(
-              "SELECT 1 FROM orbita.restrictions WHERE target=? AND kind='post' AND expires>?",
-              target,
-              now,
-            )),
-            "Запрещено назначение на должность",
-          );
-        if (!b.level) {
-          allow(t);
-          await run("DELETE FROM orbita.staff WHERE uid=?", target);
-        } else
-          await run(
-            "INSERT INTO orbita.staff(uid,level,scope,appointed) VALUES(?,?,?,?) ON CONFLICT(uid) DO UPDATE SET level=excluded.level,scope=excluded.scope,appointed=excluded.appointed",
-            target,
-            b.level,
-            scope,
-            now,
-          );
-        detail =
-          (t?.level || 0) +
-          " → " +
-          b.level +
-          " · " +
-          (topics[scope] || "Без привязки") +
-          " · " +
-          reason;
-        await alert(target, "Изменение должности · " + detail);
-        break;
-      case "suspend":
-        allow(
-          t && Number.isInteger(b.hours) && b.hours >= 0 && b.hours <= 8760,
-        );
+      if (b.remove)
         await run(
-          "UPDATE orbita.staff SET suspended=? WHERE uid=?",
-          now + b.hours * 3600000,
-          target,
-        );
-        detail = b.hours + " ч · " + reason;
-        await alert(
-          target,
-          b.hours ? "Отстранение · " + detail : "Полномочия восстановлены",
-        );
-        break;
-      case "transfer":
-        await ticket(s.level === 1 ? "transfer" : "management");
-        break;
-      case "task":
-        allow(t);
-        await ticket("task", target);
-        break;
-      case "hide":
-        await run(
-          "INSERT INTO orbita.hidden_posts(topic,message_id,stamp) VALUES(?,?,?) ON CONFLICT DO NOTHING",
+          "DELETE FROM orbita.chat_pins WHERE topic=? AND message_id=?",
           b.topic,
           b.messageId,
-          now,
         );
-        detail = topics[b.topic] + " №" + b.messageId + " · " + reason;
-        break;
-      case "reset": {
-        const field = b.field;
-        allow(["photo", "name", "cover", "bio"].includes(field));
-        if (field === "name")
-          await run(
-            "UPDATE orbita.account SET name=? WHERE id=?",
-            "Игрок " + target,
-            target,
+      else
+        await run(
+          "INSERT INTO orbita.chat_pins VALUES(?,?) ON CONFLICT(topic) DO UPDATE SET message_id=excluded.message_id",
+          b.topic,
+          b.messageId,
+        );
+      detail = topics[b.topic] + " · " + reason;
+    } else {
+      if (action === "hide") {
+        allow(scoped && Number.isInteger(b.topic) && topics[b.topic]);
+        target = await publicAuthor(b.topic, b.messageId);
+      }
+      allow(
+        Number.isSafeInteger(target) &&
+          target !== id &&
+          (await one("SELECT id FROM orbita.account WHERE id=?", target)),
+      );
+      const t = roles.get(target);
+      allow(
+        !t?.is_founder &&
+          (!t ||
+            t.level < s.level ||
+            (s.is_founder &&
+              t.level === 4 &&
+              ["role", "suspend"].includes(action))),
+      );
+      switch (action) {
+        case "role":
+          allow(
+            Number.isInteger(b.level) &&
+              b.level >= 0 &&
+              (b.level < s.level || (s.is_founder && b.level === 4)),
           );
-        if (field === "bio")
-          await run("UPDATE orbita.account SET bio='' WHERE id=?", target);
-        if (field === "cover") {
-          await run(
-            "DELETE FROM orbita.pictures WHERE uid=? AND slot=0",
-            target,
-          );
-          await run(
-            "UPDATE orbita.profile_data SET cover=NULL WHERE uid=?",
-            target,
-          );
-        }
-        if (field === "photo") {
-          if (b.pic) {
-            const row = await one(
-              "SELECT slot FROM orbita.pictures WHERE uid=? AND pic=? AND slot>0",
-              target,
-              b.pic,
-            );
-            allow(row, "Фото уже изменено");
-            await run(
-              "DELETE FROM orbita.pictures WHERE uid=? AND pic=?",
-              target,
-              b.pic,
-            );
-            if (row.slot === 1)
-              await run(
-                "UPDATE orbita.pictures SET slot=1 WHERE uid=? AND slot=(SELECT MIN(slot) FROM orbita.pictures WHERE uid=? AND slot>0)",
+          const scope = b.level === 1 ? b.topic : -1;
+          allow(scope === -1 || (Number.isInteger(scope) && topics[scope]));
+          if (b.level === 1 || b.level === 2)
+            allow(
+              !(await one(
+                "SELECT 1 FROM orbita.restrictions WHERE target=? AND kind='post' AND expires>?",
                 target,
-                target,
-              );
+                now,
+              )),
+              "Запрещено назначение на должность",
+            );
+          if (!b.level) {
+            allow(t);
+            await run("DELETE FROM orbita.staff WHERE uid=?", target);
           } else
             await run(
-              "UPDATE orbita.profile_data SET photo='' WHERE uid=?",
+              "INSERT INTO orbita.staff(uid,level,scope,appointed) VALUES(?,?,?,?) ON CONFLICT(uid) DO UPDATE SET level=excluded.level,scope=excluded.scope,appointed=excluded.appointed",
+              target,
+              b.level,
+              scope,
+              now,
+            );
+          detail =
+            (t?.level || 0) +
+            " → " +
+            b.level +
+            " · " +
+            (topics[scope] || "Без привязки") +
+            " · " +
+            reason;
+          await alert(target, "Изменение должности · " + detail);
+          break;
+        case "suspend":
+          allow(
+            t && Number.isInteger(b.hours) && b.hours >= 0 && b.hours <= 8760,
+          );
+          await run(
+            "UPDATE orbita.staff SET suspended=? WHERE uid=?",
+            now + b.hours * 3600000,
+            target,
+          );
+          detail = b.hours + " ч · " + reason;
+          await alert(
+            target,
+            b.hours ? "Отстранение · " + detail : "Полномочия восстановлены",
+          );
+          break;
+        case "transfer":
+          await ticket(s.level === 1 ? "transfer" : "management");
+          break;
+        case "task":
+          allow(t);
+          await ticket("task", target);
+          break;
+        case "hide":
+          await run(
+            "INSERT INTO orbita.hidden_posts(topic,message_id,stamp) VALUES(?,?,?) ON CONFLICT DO NOTHING",
+            b.topic,
+            b.messageId,
+            now,
+          );
+          detail = topics[b.topic] + " №" + b.messageId + " · " + reason;
+          break;
+        case "reset": {
+          const field = b.field;
+          allow(["photo", "name", "cover", "bio"].includes(field));
+          if (field === "name")
+            await run(
+              "UPDATE orbita.account SET name=? WHERE id=?",
+              "Игрок " + target,
               target,
             );
+          if (field === "bio")
+            await run("UPDATE orbita.account SET bio='' WHERE id=?", target);
+          if (field === "cover") {
+            await run(
+              "DELETE FROM orbita.pictures WHERE uid=? AND slot=0",
+              target,
+            );
+            await run(
+              "UPDATE orbita.profile_data SET cover=NULL WHERE uid=?",
+              target,
+            );
+          }
+          if (field === "photo") {
+            if (b.pic) {
+              const row = await one(
+                "SELECT slot FROM orbita.pictures WHERE uid=? AND pic=? AND slot>0",
+                target,
+                b.pic,
+              );
+              allow(row, "Фото уже изменено");
+              await run(
+                "DELETE FROM orbita.pictures WHERE uid=? AND pic=?",
+                target,
+                b.pic,
+              );
+              if (row.slot === 1)
+                await run(
+                  "UPDATE orbita.pictures SET slot=1 WHERE uid=? AND slot=(SELECT MIN(slot) FROM orbita.pictures WHERE uid=? AND slot>0)",
+                  target,
+                  target,
+                );
+            } else
+              await run(
+                "UPDATE orbita.profile_data SET photo='' WHERE uid=?",
+                target,
+              );
+          }
+          detail =
+            { name: "Ник", bio: "О себе", photo: "Фото", cover: "Обложка" }[
+              field
+            ] +
+            " · " +
+            reason;
+          await alert(target, "Сброс профиля · " + detail);
+          break;
         }
-        detail =
-          { name: "Ник", bio: "О себе", photo: "Фото", cover: "Обложка" }[
-            field
-          ] +
-          " · " +
-          reason;
-        await alert(target, "Сброс профиля · " + detail);
-        break;
-      }
-      case "game":
-      case "post":
-      case "coins":
-      case "verify": {
-        const game = action === "game";
-        if (game)
+        case "game":
+        case "post":
+        case "coins":
+        case "verify": {
+          const game = action === "game";
+          if (game)
+            allow(
+              Number.isInteger(b.mask) &&
+                b.mask >= 1 &&
+                b.mask <= 7 &&
+                Number.isSafeInteger(b.minutes) &&
+                b.minutes >= 5 &&
+                b.minutes <= 525600,
+              "Проверьте игры и срок",
+            );
+          const expires = game ? now + b.minutes * 60000 : 8640000000000000;
           allow(
-            Number.isInteger(b.mask) &&
-              b.mask >= 1 &&
-              b.mask <= 7 &&
-              Number.isSafeInteger(b.minutes) &&
-              b.minutes >= 5 &&
-              b.minutes <= 525600,
-            "Проверьте игры и срок",
+            !(await one(
+              "SELECT 1 FROM orbita.restrictions WHERE target=? AND kind=? AND expires>? AND (topic & ?)<>0",
+              target,
+              action,
+              now,
+              game ? b.mask : -1,
+            )),
+            "Запрет уже действует",
           );
-        const expires = game ? now + b.minutes * 60000 : 8640000000000000;
-        allow(
-          !(await one(
-            "SELECT 1 FROM orbita.restrictions WHERE target=? AND kind=? AND expires>? AND (topic & ?)<>0",
+          await run(
+            "INSERT INTO orbita.restrictions VALUES(?,?,?,?,?,?,?,?)",
+            randomUUID(),
+            id,
             target,
             action,
-            now,
             game ? b.mask : -1,
-          )),
-          "Запрет уже действует",
-        );
-        await run(
-          "INSERT INTO orbita.restrictions VALUES(?,?,?,?,?,?,?,?)",
-          randomUUID(),
-          id,
-          target,
-          action,
-          game ? b.mask : -1,
-          expires,
-          reason,
-          now,
-        );
-        detail =
-          (game
-            ? ["Бутылочка", "Стрелы", "Мафия"]
-                .filter((_, i) => b.mask & (1 << i))
-                .join(", ") +
-              " · " +
-              b.minutes +
-              " мин · "
-            : "") + reason;
-        await alert(
-          target,
-          {
-            game: "Запрет на игры",
-            post: "Запрет на должность",
-            coins: "Запрет на переводы",
-            verify: "Запрет на верификацию",
-          }[action] +
-            " · " +
-            detail,
-        );
-        break;
-      }
-      case "warn":
-      case "mute":
-      case "ban": {
-        if (b.caseId) {
-          const item = await one(
-            "SELECT * FROM orbita.staff_cases WHERE id=? AND closed=0",
-            b.caseId,
+            expires,
+            reason,
+            now,
           );
-          allow(
-            item &&
-              item.target === target &&
-              canHandle(item, s, roles) &&
-              item.kind === "report" &&
-              (!item.assignee || item.assignee === id),
-            "Сначала возьмите обращение на рассмотрение",
-          );
-          await manage(
-            id,
+          detail =
+            (game
+              ? ["Бутылочка", "Стрелы", "Мафия"]
+                  .filter((_, i) => b.mask & (1 << i))
+                  .join(", ") +
+                " · " +
+                b.minutes +
+                " мин · "
+              : "") + reason;
+          await alert(
+            target,
             {
-              action: "resolve",
-              key: item.id,
-              reason: "Нарушение подтверждено, меры приняты",
-            },
-            { alert },
-            true,
+              game: "Запрет на игры",
+              post: "Запрет на должность",
+              coins: "Запрет на переводы",
+              verify: "Запрет на верификацию",
+            }[action] +
+              " · " +
+              detail,
           );
+          break;
         }
-        if (action === "warn") {
+        case "warn":
+        case "mute":
+        case "ban": {
+          if (b.caseId) {
+            const item = await one(
+              "SELECT * FROM orbita.staff_cases WHERE id=? AND closed=0",
+              b.caseId,
+            );
+            allow(
+              item &&
+                item.target === target &&
+                canHandle(item, s, roles) &&
+                item.kind === "report" &&
+                (!item.assignee || item.assignee === id),
+              "Сначала возьмите обращение на рассмотрение",
+            );
+            await manage(
+              id,
+              {
+                action: "resolve",
+                key: item.id,
+                reason: "Нарушение подтверждено, меры приняты",
+              },
+              { alert },
+              true,
+            );
+          }
+          if (action === "warn") {
+            await run(
+              "INSERT INTO orbita.restrictions(id,actor,target,kind,topic,expires,reason,stamp) VALUES(?,?,?,?,?,?,?,?)",
+              randomUUID(),
+              id,
+              target,
+              action,
+              -1,
+              8640000000000000,
+              reason,
+              now,
+            );
+            await alert(target, "Предупреждение · " + reason);
+            break;
+          }
+          const max = [0, 24, 168, 720, 876000][s.level];
+          const minutes =
+            b.minutes === undefined
+              ? Number.isSafeInteger(b.hours)
+                ? b.hours * 60
+                : NaN
+              : b.minutes;
+          allow(
+            Number.isSafeInteger(minutes) &&
+              ((minutes >= 5 && minutes <= max * 60) ||
+                (!minutes && s.level === 4)),
+            "Недопустимый срок",
+          );
+          const topic = action === "ban" ? -1 : b.topic;
+          allow(
+            topic === -1 ||
+              (Number.isInteger(topic) && topics[topic] && scoped),
+          );
+          const end = minutes ? now + minutes * 60000 : 8640000000000000;
           await run(
             "INSERT INTO orbita.restrictions(id,actor,target,kind,topic,expires,reason,stamp) VALUES(?,?,?,?,?,?,?,?)",
             randomUUID(),
             id,
             target,
             action,
-            -1,
-            8640000000000000,
+            topic,
+            end,
             reason,
             now,
           );
-          await alert(target, "Предупреждение · " + reason);
+          detail =
+            (topics[topic] || "Все") +
+            " · " +
+            (minutes
+              ? minutes % 60
+                ? minutes + " мин"
+                : minutes / 60 + " ч"
+              : "бессрочно") +
+            " · " +
+            reason;
+          await alert(
+            target,
+            (action === "ban" ? "Блокировка" : "Мут") + " · " + detail,
+          );
           break;
         }
-        const max = [0, 24, 168, 720, 876000][s.level];
-        const minutes =
-          b.minutes === undefined
-            ? Number.isSafeInteger(b.hours)
-              ? b.hours * 60
-              : NaN
-            : b.minutes;
-        allow(
-          Number.isSafeInteger(minutes) &&
-            ((minutes >= 5 && minutes <= max * 60) ||
-              (!minutes && s.level === 4)),
-          "Недопустимый срок",
-        );
-        const topic = action === "ban" ? -1 : b.topic;
-        allow(
-          topic === -1 || (Number.isInteger(topic) && topics[topic] && scoped),
-        );
-        const end = minutes ? now + minutes * 60000 : 8640000000000000;
-        await run(
-          "INSERT INTO orbita.restrictions(id,actor,target,kind,topic,expires,reason,stamp) VALUES(?,?,?,?,?,?,?,?)",
-          randomUUID(),
-          id,
-          target,
-          action,
-          topic,
-          end,
-          reason,
-          now,
-        );
-        detail =
-          (topics[topic] || "Все") +
-          " · " +
-          (minutes
-            ? minutes % 60
-              ? minutes + " мин"
-              : minutes / 60 + " ч"
-            : "бессрочно") +
-          " · " +
-          reason;
-        await alert(
-          target,
-          (action === "ban" ? "Блокировка" : "Мут") + " · " + detail,
-        );
-        break;
+        default:
+          allow(false);
       }
-      default:
-        allow(false);
     }
   }
   const entry = randomUUID();

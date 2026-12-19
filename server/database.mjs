@@ -114,6 +114,52 @@ export async function tx(f) {
   }
 }
 // Keep socket actions and the game clock ordered across asynchronous writes.
+// Preserve old game posts under archive-only IDs. Never remap game restriction masks.
+await tx(async () => {
+  if (
+    !(
+      await run(
+        "INSERT INTO orbita.chat_migrations VALUES('space-eight') ON CONFLICT DO NOTHING",
+      )
+    ).changes
+  )
+    return;
+  if (sqlite)
+    sqlite.exec(
+      "CREATE TABLE space_posts(id INTEGER PRIMARY KEY,topic INTEGER NOT NULL CHECK(topic BETWEEN 1 AND 7 OR topic BETWEEN 104 AND 106),sender INTEGER NOT NULL REFERENCES account(id),body TEXT NOT NULL,stamp BIGINT NOT NULL,reply_to INTEGER REFERENCES account(id)); INSERT INTO space_posts SELECT id,topic,sender,body,stamp,reply_to FROM topic_messages; DROP TABLE topic_messages; ALTER TABLE space_posts RENAME TO topic_messages; CREATE INDEX topic_history ON topic_messages(topic,id);",
+    );
+  else {
+    await run(
+      "ALTER TABLE orbita.topic_messages DROP CONSTRAINT IF EXISTS topic_messages_topic_check",
+    );
+    await run(
+      "ALTER TABLE orbita.topic_messages ADD CONSTRAINT topic_messages_topic_check CHECK(topic BETWEEN 1 AND 7 OR topic BETWEEN 104 AND 106)",
+    );
+  }
+  for (const [table, col, extra] of [
+    ["topic_messages", "topic"],
+    ["chat_reports", "topic"],
+    ["hidden_posts", "topic"],
+    ["staff_cases", "topic"],
+    ["restrictions", "topic", " AND kind='mute'"],
+    ["staff", "scope", " AND level=1"],
+  ]) {
+    await run(
+      "UPDATE orbita." +
+        table +
+        " SET " +
+        col +
+        "=CASE " +
+        col +
+        " WHEN 1 THEN 2 WHEN 2 THEN 1 WHEN 3 THEN 2 ELSE " +
+        col +
+        "+100 END WHERE " +
+        col +
+        " BETWEEN 1 AND 6" +
+        (extra || ""),
+    );
+  }
+});
 let tail = Promise.resolve();
 export function serial(f) {
   const result = tail.then(() => context.exit(f));
