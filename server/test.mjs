@@ -571,12 +571,22 @@ try {
   await wait(() =>
     writer.s.alerts.some((x) => x.body.includes("упоминает вас")),
   );
-  await act(writer, "chatPref", { topic: 7, field: "muted", value: 1 });
+  for (const field of ["muted", "favorite"])
+    assert(
+      (
+        await writer.emitWithAck("command", {
+          type: "chatPref",
+          topic: 7,
+          field,
+          value: 1,
+        })
+      ).error,
+    );
   await act(chief, "message", mention);
   await wait(() => writer.s.feed?.length === 3);
   assert.equal(
     writer.s.alerts.filter((x) => x.body.includes("упоминает вас")).length,
-    1,
+    2,
   );
 
   const last = chief.s.admin.history.at(-1),
@@ -1113,6 +1123,19 @@ try {
     await checkFlat(chat, "main .flat-list");
     await chat.locator(".oc-nav").getByText("Чат", { exact: true }).click();
     const switcher = chat.getByLabel("Переключить чат");
+    await switcher.click();
+    const directory = chat.locator("dialog.directory");
+    assert.equal(await directory.locator(".channel-row button").count(), 8);
+    assert(
+      await directory.evaluate((d) => {
+        d.scrollTop = d.scrollHeight;
+        return (
+          document.activeElement.id === "channel-directory-title" &&
+          getSelection().isCollapsed
+        );
+      }),
+    );
+    await directory.getByLabel("Закрыть список").click();
     await switcher.click();
     assert.equal(await chat.locator(".channel-title").count(), 8);
     await chat.screenshot({ path: ".test-channels.png" });

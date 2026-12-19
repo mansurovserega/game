@@ -101,12 +101,7 @@ export type State = {
   restrictions: Penalty[];
   topics: string[];
   participants: number[][];
-  chatPrefs: {
-    topic: number;
-    favorite: number;
-    muted: number;
-    last_read: number;
-  }[];
+
   unreadTopics: { topic: number; total: number }[];
   chatExtras?: {
     pin?: Message;
@@ -334,14 +329,14 @@ function ChannelBar({
   const dialog = useRef<HTMLDialogElement>(null),
     [people, P] = useState(false);
   const t = d.topic,
-    members = d.participants[t] || [],
-    pref = (i: number) => d.chatPrefs.find((x) => x.topic === i);
+    members = d.participants[t] || [];
+  const heading = useRef<HTMLElement>(null);
   function show(list: boolean) {
     P(list);
     dialog.current?.showModal();
+    heading.current?.focus({ preventScroll: true });
+    if (dialog.current) dialog.current.scrollTop = 0;
   }
-  const toggle = (topic: number, field: "muted" | "favorite") =>
-    cmd("chatPref", { topic, field, value: pref(topic)?.[field] ? 0 : 1 });
   const pin = d.chatExtras?.pin;
   return (
     <>
@@ -358,6 +353,7 @@ function ChannelBar({
       )}
       <dialog
         className="directory"
+        aria-labelledby="channel-directory-title"
         ref={dialog}
         onClick={(e) => {
           if (e.target === e.currentTarget) dialog.current?.close();
@@ -365,7 +361,9 @@ function ChannelBar({
       >
         <article>
           <div className="channel-head">
-            <b>{people ? "Сейчас в чате" : "Чаты"}</b>
+            <b id="channel-directory-title" ref={heading} tabIndex={-1}>
+              {people ? "Сейчас в чате" : "Чаты"}
+            </b>
             <button
               aria-label="Закрыть список"
               onClick={() => dialog.current?.close()}
@@ -387,51 +385,32 @@ function ChannelBar({
                   <b style={{ color: d.users[id].color }}>{d.users[id].name}</b>
                 </button>
               ))
-            : d.topics
-                .map((_, i) => i)
-                .sort(
-                  (a, b) => (pref(b)?.favorite || 0) - (pref(a)?.favorite || 0),
-                )
-                .map((i) => (
-                  <div className="channel-row" key={i}>
-                    <button
-                      className="channel-title"
-                      aria-current={i === t ? "true" : undefined}
-                      onClick={async () => {
-                        if (i === t || (await cmd("topic", { topic: i })))
-                          dialog.current?.close();
-                      }}
-                    >
-                      <span>{channels[i][0]}</span>
-                      <span>
-                        <b>{d.topics[i]}</b>
-                        <small>{channels[i][1]}</small>
-                        <small>
-                          {d.participants[i]?.length || 0} онлайн{" "}
-                          {i !== t &&
-                          d.unreadTopics.find((x) => x.topic === i)?.total
-                            ? " · +" +
-                              d.unreadTopics.find((x) => x.topic === i)?.total
-                            : ""}
-                        </small>
-                      </span>
-                    </button>
-                    <button
-                      aria-label={"Избранное · " + d.topics[i]}
-                      aria-pressed={!!pref(i)?.favorite}
-                      onClick={() => toggle(i, "favorite")}
-                    >
-                      {pref(i)?.favorite ? "★" : "☆"}
-                    </button>
-                    <button
-                      aria-label={"Без уведомлений · " + d.topics[i]}
-                      aria-pressed={!!pref(i)?.muted}
-                      onClick={() => toggle(i, "muted")}
-                    >
-                      {pref(i)?.muted ? "🔕" : "🔔"}
-                    </button>
-                  </div>
-                ))}
+            : d.topics.map((_, i) => (
+                <div className="channel-row" key={i}>
+                  <button
+                    className="channel-title"
+                    aria-current={i === t ? "true" : undefined}
+                    onClick={async () => {
+                      if (i === t || (await cmd("topic", { topic: i })))
+                        dialog.current?.close();
+                    }}
+                  >
+                    <span>{channels[i][0]}</span>
+                    <span>
+                      <b>{d.topics[i]}</b>
+                      <small>{channels[i][1]}</small>
+                      <small>
+                        {d.participants[i]?.length || 0} онлайн{" "}
+                        {i !== t &&
+                        d.unreadTopics.find((x) => x.topic === i)?.total
+                          ? " · +" +
+                            d.unreadTopics.find((x) => x.topic === i)?.total
+                          : ""}
+                      </small>
+                    </span>
+                  </button>
+                </div>
+              ))}
         </article>
       </dialog>
     </>
@@ -1173,12 +1152,7 @@ function World({
       cmd("chatPref", { topic: data.topic, field: "last_read", value: latest });
   }, [live, isChat, data.topic, latest]);
   const unseen = data.unreadTopics.reduce(
-    (n, x) =>
-      n +
-      (data.chatPrefs.some((p) => p.topic === x.topic && p.muted) ||
-      (isChat && x.topic === data.topic)
-        ? 0
-        : Number(x.total)),
+    (n, x) => n + (isChat && x.topic === data.topic ? 0 : Number(x.total)),
     0,
   );
   const confirmed = others.filter((x) => own(x.id));

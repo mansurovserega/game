@@ -120,7 +120,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "space-chats-1" });
+    res.json({ ok: true, database, release: "chat-list-2" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -301,7 +301,6 @@ const topics = [
   "Сигнал SOS",
 ];
 const personalQueries = {
-  chatPrefs: "SELECT * FROM orbita.chat_prefs WHERE uid=?",
   unreadTopics:
     "SELECT m.topic,count(*) AS total FROM (SELECT 0 AS topic,id,sender FROM orbita.messages WHERE recipient IS NULL UNION ALL SELECT topic,id,sender FROM orbita.topic_messages WHERE topic<=7) m LEFT JOIN orbita.chat_prefs p ON p.topic=m.topic AND p.uid=? WHERE m.sender<>? AND m.id>COALESCE(p.last_read,0) AND NOT EXISTS(SELECT 1 FROM orbita.hidden_posts h WHERE h.topic=m.topic AND h.message_id=m.id) GROUP BY m.topic",
   me: "SELECT id,balance,day,streak,birthday,tutorial FROM orbita.account LEFT JOIN orbita.onboarding ON uid=id WHERE id=?",
@@ -325,12 +324,11 @@ const bundle =
     .join(",");
 async function personal(id) {
   if (database === "postgresql") {
-    const row = await one(bundle, ...Array(13).fill(id));
+    const row = await one(bundle, ...Array(12).fill(id));
     return { ...row, me: row.me[0] };
   }
   const { me, friends, messages, alerts, ledger } = personalQueries;
   return {
-    chatPrefs: await all(personalQueries.chatPrefs, id),
     unreadTopics: await all(personalQueries.unreadTopics, id, id),
     me: await one(me, id),
     offers: await all(personalQueries.offers, id, id, id),
@@ -754,22 +752,12 @@ async function command(c, b) {
     }
     case "chatPref": {
       check(Number.isInteger(b.topic) && !!topics[b.topic]);
-      check(["favorite", "muted", "last_read"].includes(b.field));
-      if (b.field === "last_read") {
-        check(c.data.inChat && b.topic === c.data.topic);
-        await publicAuthor(b.topic, b.value);
-      } else check(b.value === 0 || b.value === 1);
-      const field = b.field;
+      check(
+        b.field === "last_read" && c.data.inChat && b.topic === c.data.topic,
+      );
+      await publicAuthor(b.topic, b.value);
       await run(
-        "INSERT INTO orbita.chat_prefs(uid,topic," +
-          field +
-          ") VALUES(?,?,?) ON CONFLICT(uid,topic) DO UPDATE SET " +
-          field +
-          "=excluded." +
-          field +
-          (field === "last_read"
-            ? " WHERE chat_prefs.last_read<excluded.last_read"
-            : ""),
+        "INSERT INTO orbita.chat_prefs(uid,topic,last_read) VALUES(?,?,?) ON CONFLICT(uid,topic) DO UPDATE SET last_read=excluded.last_read WHERE chat_prefs.last_read<excluded.last_read",
         id,
         b.topic,
         b.value,
@@ -849,11 +837,6 @@ async function command(c, b) {
             to !== id &&
             typeof b.body === "string" &&
             b.body.startsWith("@" + mentioned.name + " ") &&
-            !(await one(
-              "SELECT 1 FROM orbita.chat_prefs WHERE uid=? AND topic=? AND muted=1",
-              to,
-              c.data.topic,
-            )) &&
             !(await one(
               "SELECT 1 FROM orbita.profile_edges WHERE kind='block' AND ((sender=? AND recipient=?) OR (sender=? AND recipient=?))",
               id,

@@ -660,8 +660,7 @@ header.oc-head button.wallet:first-child {
   font-size: 11px;
   color: #aea8c2;
 }
-.channel-title[aria-current] b,
-.channel-row [aria-pressed="true"] {
+.channel-title[aria-current] b {
   color: #ffcf76;
 }
 .public-line {
@@ -714,9 +713,23 @@ dialog.directory > article:before,
 dialog.directory > article:after {
   content: none;
 }
-.channel-row button[aria-pressed] {
-  font-size: 16px;
+
+.directory .channel-head {
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: pan-y;
 }
-.channel-row button[aria-pressed="false"] {
-  opacity: 0.75;
+.directory .channel-head button {
+  -webkit-tap-highlight-color: transparent;
+  min-width: 44px;
+  transform: none;
+  filter: none;
+}
+.directory .channel-head button:not(:focus-visible),
+#channel-directory-title {
+  outline: none;
+}
+.directory .channel-head button:focus-visible {
+  outline: 2px solid #bda0ff;
+  outline-offset: -4px;
 }
