@@ -368,15 +368,62 @@ try {
   await act(restored, "report", { topic: 4, messageId, reason: "Флуд" });
   await wait(() => candidate.s.admin.count === 1);
   assert.equal(candidate.s.admin.queue[0].evidence, "Проверка");
-  assert.equal(founder.s.admin.count, 0);
+  assert.equal(founder.s.admin.count, 1);
+  const key = candidate.s.admin.queue[0].id;
+  await act(candidate, "admin", { action: "take", key, reason: "В работе" });
+  await wait(() => candidate.s.admin.queue[0].assignee === candidate.s.me.id);
+  assert(
+    (
+      await candidate.emitWithAck("command", {
+        type: "admin",
+        action: "configure",
+        setting: "chat",
+        paused: true,
+        reason: "Проверка",
+      })
+    ).error,
+  );
+  await act(founder, "admin", {
+    action: "configure",
+    setting: "chat",
+    paused: true,
+    reason: "Проверка",
+  });
+  assert(
+    (
+      await writer.emitWithAck("command", {
+        type: "message",
+        topic: 4,
+        body: "Тест",
+      })
+    ).error,
+  );
+  await act(founder, "admin", {
+    action: "configure",
+    setting: "chat",
+    paused: false,
+    reason: "Проверка",
+  });
   await act(candidate, "admin", {
     action: "mute",
     target: writer.s.me.id,
     topic: -1,
-    hours: 1,
+    minutes: 5,
+    caseId: key,
     reason: "Проверка",
   });
   await wait(() => writer.s.restrictions.length);
+  assert.equal(
+    writer.s.restrictions[0].expires - writer.s.restrictions[0].stamp,
+    300000,
+  );
+  await wait(() => candidate.s.admin.queue.length === 0);
+  await act(candidate, "review", { target: writer.s.me.id });
+  await wait(() => candidate.s.admin.record?.reports.length === 1);
+  assert.equal(candidate.s.admin.record.reports[0].evidence, "Проверка");
+  assert(
+    (await writer.emitWithAck("command", { type: "review", target: 1 })).error,
+  );
   assert(
     (
       await writer.emitWithAck("command", {
@@ -559,6 +606,37 @@ try {
     await banner.getByText("Глава", { exact: true }).waitFor();
     await banner.click();
     await splash.locator(".staff-panel").waitFor();
+    await splash.setViewportSize({ width: 375, height: 812 });
+    assert.equal(await splash.locator(".staff-grid button").count(), 8);
+    await splash.screenshot({ path: ".test-admin.png" });
+    for (const k of [
+      "cases",
+      "people",
+      "chat",
+      "rooms",
+      "team",
+      "penalties",
+      "options",
+      "log",
+    ]) {
+      await splash.locator('[data-section="' + k + '"]').click();
+      if (k === "people") {
+        await splash.getByPlaceholder("Никнейм или ID").fill("ID 2");
+        await splash.locator(".staff-link").first().click();
+        await splash.getByText("Выдать мут", { exact: true }).click();
+        assert(
+          await splash
+            .getByText("Выдать наказание", { exact: true })
+            .isDisabled(),
+        );
+      }
+      assert(
+        await splash
+          .locator(".staff-scroll")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      );
+      await splash.locator(".staff-panel nav").getByText("Главная").click();
+    }
     await splash.locator(".staff-panel").getByText("‹ На главную").click();
     await splash.setViewportSize({ width: 375, height: 568 });
     await splash.waitForFunction(
@@ -820,6 +898,9 @@ try {
     });
     assert.deepEqual(bounds, ["none", 0, true, true, true, true]);
     await chat.screenshot({ path: ".test-direct.png" });
+    await chat.locator(".conversation-name").click();
+    await chat.locator(".visitor h2").getByText("Игрок 12").waitFor();
+    await chat.getByText("Написать", { exact: true }).click();
     await chat.locator(".conversation-back").click();
     await checkFlat(chat, "main .flat-list");
     await chat.getByLabel("Уведомления", { exact: true }).click();

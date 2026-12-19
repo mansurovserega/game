@@ -83,3 +83,5 @@ CREATE TABLE IF NOT EXISTS preferences(uid INTEGER PRIMARY KEY REFERENCES accoun
 CREATE TABLE IF NOT EXISTS interests(sender INTEGER REFERENCES account(id),recipient INTEGER REFERENCES account(id),first_at BIGINT,last_at BIGINT,PRIMARY KEY(sender,recipient));
 CREATE TABLE IF NOT EXISTS pictures(pic TEXT PRIMARY KEY,uid INTEGER REFERENCES account(id),slot INTEGER,wide INTEGER,original BYTEA,preview BYTEA,crop TEXT,created BIGINT,UNIQUE(uid,slot));
 CREATE INDEX IF NOT EXISTS picture_owner ON pictures(uid);
+
+CREATE TABLE IF NOT EXISTS app_controls(setting TEXT PRIMARY KEY,paused INTEGER NOT NULL);

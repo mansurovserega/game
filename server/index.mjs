@@ -120,7 +120,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "compact-header-1" });
+    res.json({ ok: true, database, release: "staff-dashboard-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -334,7 +334,7 @@ async function personal(id) {
   };
 }
 function snapshot(c, users, present, top, details, feeds, access, visibility) {
-  const rights = access(c.data.uid);
+  const rights = access(c.data.uid, c.data.review);
   const { admin } = rights;
   const role = admin
     ? { level: admin.level, permissions: admin.permissions, scope: admin.scope }
@@ -380,6 +380,29 @@ function snapshot(c, users, present, top, details, feeds, access, visibility) {
       )
       .map(([x]) => x),
   );
+  if (admin) {
+    admin.staffOnline = access.staff.filter((x) => present.has(x.uid)).length;
+    admin.chats = Object.fromEntries(
+      clients()
+        .filter(
+          (x) =>
+            x.data.inChat &&
+            !hidden.has(x.data.uid) &&
+            (admin.level >= 3 || admin.scope === x.data.topic),
+        )
+        .map((x) => [x.data.uid, x.data.topic]),
+    );
+    if (admin.permissions.includes("closeRoom"))
+      admin.tables = [...rooms.values()].map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        title: r.meta.title,
+        number: r.meta.number,
+        owner: r.meta.owner,
+        count: r.players.length,
+        phase: r.phase,
+      }));
+  }
   if (c.data.card && hidden.has(c.data.card.id)) {
     c.data.card.last = null;
     delete c.data.card.topic;
@@ -429,7 +452,7 @@ function broadcast() {
             all(
               "SELECT uid,presence FROM orbita.preferences WHERE presence<>'all'",
             ).then((rows) => new Map(rows.map((x) => [x.uid, x.presence]))),
-            adminState(),
+            adminState(sockets),
             people(),
             all(
               "SELECT a.id,count(*) AS total FROM orbita.account a JOIN orbita.friends f ON f.sender=a.id JOIN orbita.friends t ON f.recipient=t.sender AND t.recipient=f.sender GROUP BY a.id ORDER BY total DESC,a.id LIMIT 20",
@@ -543,6 +566,20 @@ async function command(c, b) {
         "Отправка сообщений ограничена",
       );
   }
+  if (b.type === "review") {
+    check(Number.isSafeInteger(b.target) && b.target >= 0);
+    if (b.target)
+      check(
+        await one(
+          "SELECT uid FROM orbita.staff WHERE uid=? AND suspended<=?",
+          id,
+          now,
+        ),
+        "Нет полномочий",
+      );
+    c.data.review = b.target;
+    return;
+  }
   if (b.type === "location") {
     const to = b.visiting;
     check(
@@ -554,12 +591,22 @@ async function command(c, b) {
     c.data.inChat = b.chat === true;
     return;
   }
-  if (b.type === "settings") return configure(id, b);
+  if (b.type === "settings" && b.field !== undefined) return configure(id, b);
   if (b.type === "invite" || (b.type === "message" && other != null)) {
     check(Number.isSafeInteger(other));
     await guardInteraction(id, other);
     await permission(id, other, b.type === "invite" ? "invites" : "messages");
   }
+  if (b.type === "rent" || (b.type === "message" && other == null))
+    check(
+      !(await one(
+        "SELECT 1 FROM orbita.app_controls WHERE setting=? AND paused=1",
+        b.type === "rent" ? "rent" : "chat",
+      )),
+      b.type === "rent"
+        ? "Аренда временно приостановлена"
+        : "Чаты временно доступны только для чтения",
+    );
   if (b.type === "social") return interact(id, b, { alert, credit });
   if (b.type === "gift" || b.type === "friend") {
     check(Number.isSafeInteger(other));

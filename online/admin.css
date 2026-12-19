@@ -44,30 +44,227 @@
   border-radius: 20px;
   font-size: 12px;
 }
-.staff-panel details {
-  background: #211932;
-  border: 1px solid #593b7a;
-  border-radius: 18px;
-  margin: 10px 0;
-  padding: 14px;
+
+#root:has(.staff-panel) > .oc-nav {
+  display: none;
+}
+#root:has(.staff-panel) > main {
+  padding: 0;
+  overflow: hidden;
+  background: #111320;
+}
+.staff-panel {
+  height: 100%;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  color: #f4f2ff;
   overflow-wrap: anywhere;
+  font-size: 14px;
 }
-.staff-panel summary {
-  cursor: pointer;
-  font-weight: 700;
+.staff-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 14px 20px;
 }
-.staff-panel select {
-  width: 100%;
-  margin: 6px 0;
+.staff-panel h2 {
+  font-size: clamp(16px, 4.75vw, 21px);
+  margin: 0 0 14px;
 }
-.staff-panel section {
-  padding: 12px;
-  margin-top: 10px;
-}
-.staff-panel button {
-  margin: 6px 4px 0 0;
+.staff-panel h3 {
+  font-size: 15px;
+  margin: 16px 0 6px;
 }
 .staff-panel small {
   display: block;
-  color: #bba9d9;
+  color: #a3a4b6;
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 4px 0;
+}
+.staff-panel button {
+  margin: 3px 0;
+  background: #28283f;
+  color: #eae4ff;
+  min-height: 42px;
+  font-size: 13px;
+  max-width: 100%;
+  white-space: normal;
+  transform: none;
+}
+.staff-panel button.primary {
+  background: #bda0ff;
+  color: #191529;
+}
+.staff-panel button.danger {
+  color: #f18e99;
+}
+.staff-panel :is(select, input, textarea) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 8px 0 12px;
+  background: #202236;
+}
+.staff-panel textarea {
+  height: 88px;
+  resize: vertical;
+}
+.staff-panel blockquote {
+  border-left: 3px solid #bda0ff;
+  margin: 12px 0;
+  padding: 8px 12px;
+  background: #1a1c2a;
+  white-space: pre-wrap;
+}
+.staff-panel :is(.staff-link, .staff-back) {
+  background: none;
+  padding: 4px 0;
+  color: #bda0ff;
+  display: flex;
+  text-align: left;
+  justify-content: flex-start;
+}
+.staff-link svg {
+  flex: none;
+}
+.staff-me,
+.staff-panel .staff-pending {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 8px;
+}
+.staff-me svg {
+  color: #bda0ff;
+  flex: none;
+}
+.staff-me span,
+.staff-panel [role="status"] {
+  color: #4ade80;
+  font-size: 12px;
+}
+.staff-me span {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.staff-panel .staff-pending {
+  color: #f5b86e;
+  background: #302634;
+  justify-content: space-between;
+  width: 100%;
+}
+.staff-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.staff-grid > div,
+.staff-grid button {
+  position: relative;
+  background: #1a1c2a;
+  border-radius: 14px;
+  text-align: left;
+  padding: 8px 10px;
+  display: block;
+  margin: 0;
+}
+.staff-grid button svg {
+  color: #bda0ff;
+  display: block;
+  margin-bottom: 4px;
+}
+.staff-grid button[data-section="cases"] svg {
+  color: #f5b86e;
+}
+.staff-grid button[data-section="penalties"] svg {
+  color: #f18e99;
+}
+.staff-grid button em {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  border-radius: 20px;
+  background: #d82d4c;
+  color: white;
+  font-style: normal;
+  padding: 2px 7px;
+}
+.staff-grid small {
+  margin: 3px 0 0;
+  font-size: 11px;
+}
+.staff-counts {
+  margin-bottom: 8px;
+}
+.staff-counts b {
+  font-size: 19px;
+}
+.staff-counts > div:nth-child(2) b {
+  color: #4ade80;
+}
+.staff-counts > div:nth-child(3) b {
+  color: #f5b86e;
+}
+.staff-counts > div {
+  padding: 6px 10px;
+}
+.staff-panel .staff-foot {
+  text-align: center;
+  margin-top: 16px;
+}
+.staff-panel nav {
+  display: flex;
+  background: #171927;
+  padding: 4px 5px var(--nav-bottom);
+}
+.staff-panel nav button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  background: none;
+  font-size: clamp(9px, 2.6vw, 11px);
+  color: #a3a4b6;
+}
+.staff-panel nav button[aria-current] {
+  color: #bda0ff;
+}
+.staff-panel .staff-ticket {
+  display: grid;
+  gap: 5px;
+  text-align: left;
+  background: none;
+  width: 100%;
+  padding: 10px 0;
+  justify-content: stretch;
+}
+.staff-ticket span {
+  font-weight: 400;
+}
+.staff-panel summary {
+  cursor: pointer;
+  color: #bda0ff;
+  padding: 12px 0;
+}
+.staff-buttons {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+.staff-times {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.staff-times button {
+  padding: 6px;
+}
+.staff-times button[aria-pressed="true"] {
+  color: #151224;
+  background: #bda0ff;
 }

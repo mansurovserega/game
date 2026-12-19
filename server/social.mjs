@@ -53,7 +53,7 @@ export async function interact(id, b, { alert, credit }) {
       ].includes(b.reason),
     );
     await run(
-      "INSERT INTO orbita.staff_cases(id,kind,author,target,body,stamp) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body,stamp=excluded.stamp,closed=0",
+      "INSERT INTO orbita.staff_cases(id,kind,author,target,body,stamp) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body,stamp=excluded.stamp,assignee=0,closed=0",
       "profile-" + id + "-" + to,
       "report",
       id,

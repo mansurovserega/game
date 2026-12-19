@@ -9,10 +9,12 @@ const permissions = (level, founder) => [
   "warn",
   "revoke",
   "resolve",
+  "take",
+  "reject",
   "transfer",
   ...(level >= 2 ? ["ban", "task"] : []),
   ...(level >= 3 ? ["role", "suspend", "closeRoom", "audit"] : []),
-  ...(founder ? ["deputy"] : []),
+  ...(founder ? ["deputy", "configure"] : []),
 ];
 const active = (s, now) => s && s.suspended <= now;
 const canHandle = (item, s, roles) => {
@@ -26,7 +28,7 @@ const canHandle = (item, s, roles) => {
   if (target) return s.level === 4 || (s.level === 3 && target < 3);
   return s.level === 2 || s.level === 3;
 };
-export async function adminState() {
+export async function adminState(viewers = []) {
   const now = Date.now();
   const [staff, restrictions] = await Promise.all([
     all("SELECT * FROM orbita.staff"),
@@ -34,18 +36,59 @@ export async function adminState() {
   ]);
   const roles = new Map(staff.map((s) => [s.uid, s]));
   const enabled = staff.filter((s) => active(s, now));
-  const [cases, history] = enabled.length
+  const [cases, history, past, expired, controls] = enabled.length
     ? await Promise.all([
         all(
           "SELECT c.*,COALESCE(m.body,t.body) AS evidence FROM orbita.staff_cases c LEFT JOIN orbita.messages m ON c.topic=0 AND c.message_id=m.id AND m.recipient IS NULL LEFT JOIN orbita.topic_messages t ON c.topic=t.topic AND c.message_id=t.id WHERE c.closed=0 ORDER BY c.stamp",
         ),
         all("SELECT * FROM orbita.staff_log ORDER BY stamp DESC LIMIT 100"),
+        all(
+          "SELECT * FROM orbita.staff_cases WHERE closed<>0 ORDER BY stamp DESC LIMIT 100",
+        ),
+        all(
+          "SELECT * FROM orbita.restrictions WHERE expires<=? ORDER BY stamp DESC LIMIT 100",
+          now,
+        ),
+        all("SELECT * FROM orbita.app_controls"),
       ])
-    : [[], []];
-  const access = (id) => {
+    : [[], [], [], [], []];
+  const focus = [
+    ...new Set(
+      viewers
+        .filter((c) => active(roles.get(c.data.uid), now))
+        .map((c) => c.data.review)
+        .filter(Boolean),
+    ),
+  ];
+  const records = new Map();
+  if (focus.length) {
+    const ids = focus.map(() => "?").join(",");
+    const [oldCases, oldPenalties] = await Promise.all([
+      all(
+        "SELECT c.*,COALESCE(m.body,t.body) AS evidence FROM orbita.staff_cases c LEFT JOIN orbita.messages m ON c.topic=0 AND c.message_id=m.id AND m.recipient IS NULL LEFT JOIN orbita.topic_messages t ON c.topic=t.topic AND c.message_id=t.id WHERE c.closed<>0 AND c.kind='report' AND c.target IN (" +
+          ids +
+          ") ORDER BY c.stamp DESC",
+        ...focus,
+      ),
+      all(
+        "SELECT * FROM orbita.restrictions WHERE expires<=? AND target IN (" +
+          ids +
+          ") ORDER BY stamp DESC",
+        now,
+        ...focus,
+      ),
+    ]);
+    for (const target of focus)
+      records.set(target, {
+        reports: oldCases.filter((x) => x.target === target),
+        expired: oldPenalties.filter((x) => x.target === target),
+      });
+  }
+  const access = (id, review) => {
     const mine = restrictions.filter((x) => x.target === id);
     const s = roles.get(id);
     if (!active(s, now)) return { admin: null, restrictions: mine };
+    const extra = records.get(review);
     const queue = cases.filter((c) => canHandle(c, s, roles));
     return {
       restrictions: mine,
@@ -60,15 +103,24 @@ export async function adminState() {
           is_founder,
         })),
         queue,
-        count:
-          s.level === 4
-            ? queue.filter(
+        record: extra
+          ? {
+              id: review,
+              reports: extra.reports.filter((c) => canHandle(c, s, roles)),
+              expired: extra.expired.filter(
                 (x) =>
-                  x.kind === "appeal" ||
-                  x.kind === "management" ||
-                  (x.kind === "report" && roles.has(x.target)),
-              ).length
-            : queue.length,
+                  x.actor === id || (roles.get(x.actor)?.level || 0) < s.level,
+              ),
+            }
+          : null,
+        count: queue.length,
+        past: past.filter((c) => canHandle(c, s, roles)),
+        expired: expired.filter(
+          (x) => x.actor === id || (roles.get(x.actor)?.level || 0) < s.level,
+        ),
+        controls: s.is_founder
+          ? Object.fromEntries(controls.map((x) => [x.setting, !!x.paused]))
+          : undefined,
         history: history.filter((x) => s.level >= 3 || x.actor === id),
         penalties: restrictions.filter(
           (x) => x.actor === id || (roles.get(x.actor)?.level || 0) < s.level,
@@ -81,7 +133,7 @@ export async function adminState() {
 }
 export async function reportCase(id, b, author, now) {
   await run(
-    "INSERT INTO orbita.staff_cases(id,kind,author,target,topic,message_id,body,stamp) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body,stamp=excluded.stamp,closed=0",
+    "INSERT INTO orbita.staff_cases(id,kind,author,target,topic,message_id,body,stamp) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body,stamp=excluded.stamp,assignee=0,closed=0",
     "report-" + id + "-" + b.topic + "-" + b.messageId,
     "report",
     id,
@@ -139,23 +191,67 @@ export async function manage(
     return;
   }
   allow(active(s, now) && permissions(s.level, s.is_founder).includes(action));
-  if (action === "resolve") {
+  if (action === "configure") {
+    allow(
+      reason &&
+        ["chat", "rent"].includes(b.setting) &&
+        typeof b.paused === "boolean",
+    );
+    await run(
+      "INSERT INTO orbita.app_controls VALUES(?,?) ON CONFLICT(setting) DO UPDATE SET paused=excluded.paused",
+      b.setting,
+      +b.paused,
+    );
+    target = id;
+    detail =
+      (b.setting === "chat" ? "Публичные чаты" : "Аренда комнат") +
+      (b.paused ? " приостановлено" : " возобновлено") +
+      " · " +
+      reason;
+  } else if (["resolve", "reject", "take"].includes(action)) {
     const item = await one(
       "SELECT * FROM orbita.staff_cases WHERE id=? AND closed=0",
       b.key,
     );
     allow(item && canHandle(item, s, roles) && reason);
+    const holder = roles.get(item.assignee);
     allow(
-      (
-        await run(
-          "UPDATE orbita.staff_cases SET closed=1 WHERE id=? AND closed=0",
-          item.id,
-        )
-      ).changes,
+      !item.assignee ||
+        item.assignee === id ||
+        !active(holder, now) ||
+        !canHandle(item, holder, roles) ||
+        s.level > holder.level,
+      "Обращение уже рассматривается",
     );
-    target = item.author;
-    detail = item.id + " · " + reason;
-    await alert(target, "Обращение рассмотрено · " + reason);
+    if (action === "take") {
+      allow(item.kind !== "task" && item.assignee !== id);
+      await run(
+        "UPDATE orbita.staff_cases SET assignee=? WHERE id=?",
+        id,
+        item.id,
+      );
+      target = item.target;
+      detail = item.id;
+    } else {
+      allow(
+        (
+          await run(
+            "UPDATE orbita.staff_cases SET closed=?,assignee=? WHERE id=? AND closed=0",
+            action === "reject" ? 2 : 1,
+            id,
+            item.id,
+          )
+        ).changes,
+      );
+      target = item.author;
+      detail = item.id + " · " + reason;
+      await alert(
+        target,
+        (action === "reject"
+          ? "Обращение отклонено · "
+          : "Обращение рассмотрено · ") + reason,
+      );
+    }
   } else if (action === "revoke") {
     const p = await one(
       "SELECT * FROM orbita.restrictions WHERE id=? AND expires>?",
@@ -267,6 +363,29 @@ export async function manage(
         break;
       case "mute":
       case "ban": {
+        if (b.caseId) {
+          const item = await one(
+            "SELECT * FROM orbita.staff_cases WHERE id=? AND closed=0",
+            b.caseId,
+          );
+          allow(
+            item &&
+              item.target === target &&
+              canHandle(item, s, roles) &&
+              item.kind !== "task" &&
+              (!item.assignee || item.assignee === id),
+            "Сначала возьмите обращение на рассмотрение",
+          );
+          await manage(
+            id,
+            {
+              action: "resolve",
+              key: item.id,
+              reason: "Нарушение подтверждено, меры приняты",
+            },
+            { alert },
+          );
+        }
         const max =
           s.level === 4
             ? 876000
@@ -275,16 +394,23 @@ export async function manage(
               : s.level === 1
                 ? 24
                 : 720;
+        const minutes =
+          b.minutes === undefined
+            ? Number.isSafeInteger(b.hours)
+              ? b.hours * 60
+              : NaN
+            : b.minutes;
         allow(
-          Number.isSafeInteger(b.hours) &&
-            ((b.hours > 0 && b.hours <= max) || (!b.hours && s.level === 4)),
+          Number.isSafeInteger(minutes) &&
+            ((minutes >= 5 && minutes <= max * 60) ||
+              (!minutes && s.level === 4)),
           "Недопустимый срок",
         );
         const topic = action === "ban" ? -1 : b.topic;
         allow(
           topic === -1 || (Number.isInteger(topic) && topics[topic] && scoped),
         );
-        const end = b.hours ? now + b.hours * 3600000 : 8640000000000000;
+        const end = minutes ? now + minutes * 60000 : 8640000000000000;
         await run(
           "INSERT INTO orbita.restrictions(id,actor,target,kind,topic,expires,reason,stamp) VALUES(?,?,?,?,?,?,?,?)",
           randomUUID(),
@@ -299,7 +425,11 @@ export async function manage(
         detail =
           (topics[topic] || "Все") +
           " · " +
-          (b.hours ? b.hours + " ч" : "бессрочно") +
+          (minutes
+            ? minutes % 60
+              ? minutes + " мин"
+              : minutes / 60 + " ч"
+            : "бессрочно") +
           " · " +
           reason;
         await alert(

@@ -595,3 +595,19 @@ header.oc-head button.wallet:first-child {
   height: 100%;
   color: #bab1d3;
 }
+
+.conversation-heading {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.conversation-heading button {
+  min-height: 44px;
+  margin: 0;
+  background: none;
+}
+.conversation-heading .conversation-name {
+  padding: 0 12px 0 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}

@@ -1050,6 +1050,7 @@ function World({
       </nav>
       <main key={page}>
         {room &&
+          page !== 14 &&
           page !== 3 &&
           page !== 8 &&
           page !== 9 &&
@@ -1067,6 +1068,10 @@ function World({
               key={data.admin.level + "-" + data.admin.scope}
               data={data}
               cmd={cmd}
+              open={(x) => {
+                W(x);
+                go(x === id ? 3 : 8);
+              }}
               back={() => go(0)}
             />
           )
@@ -1388,10 +1393,22 @@ function World({
           />
         ) : page === 9 ? (
           <div className="chat-screen private-chat">
-            <button className="conversation-back" onClick={() => go(6)}>
-              <ArrowLeft size={16} />
-              <span style={{ color: other.color }}>{other.name}</span>
-            </button>
+            <div className="conversation-heading">
+              <button
+                aria-label="К списку диалогов"
+                className="conversation-back"
+                onClick={() => go(6)}
+              >
+                <ArrowLeft size={16} />
+              </button>
+              <button
+                className="conversation-name"
+                style={{ color: other.color }}
+                onClick={() => go(8)}
+              >
+                {other.name}
+              </button>
+            </div>
             <Chat
               key={who}
               users={users}
