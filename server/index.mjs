@@ -120,7 +120,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "chat-list-2" });
+    res.json({ ok: true, database, release: "chat-copy-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -426,7 +426,7 @@ function snapshot(c, users, present, top, details, feeds, access, visibility) {
           .map((x) => x.data.uid),
       ),
     ]),
-    chatExtras: c.data.extras,
+
     feed: feeds.get(c.data.topic),
     rewards,
     room: r ? lobby.room(r, id, users) : null,
@@ -480,20 +480,8 @@ function broadcast() {
               ]),
             ),
           ]);
-        const extras = new Map(
-          await Promise.all(
-            [
-              ...new Set(
-                sockets.filter((x) => x.data.inChat).map((x) => x.data.topic),
-              ),
-            ].map(async (t) => [t, await chatExtras(t)]),
-          ),
-        );
         await Promise.all(
           sockets.map(async (c) => {
-            c.data.extras = c.data.inChat
-              ? extras.get(c.data.topic)
-              : undefined;
             const to = c.data.visiting;
             c.data.card = to ? await viewProfile(c.data.uid, to) : null;
             if (c.data.card) await decorate(c.data.card, c.data.uid);
@@ -552,38 +540,6 @@ io.use(async (c, next) => {
 });
 const offline = new Map();
 const exitRoom = lobby.exit;
-async function chatExtras(topic) {
-  const table = topic ? "orbita.topic_messages" : "orbita.messages";
-  const where = topic ? "topic=?" : "recipient IS NULL";
-  const args = topic ? [topic] : [];
-  const visible =
-    " AND NOT EXISTS(SELECT 1 FROM orbita.hidden_posts h WHERE h.topic=? AND h.message_id=m.id)";
-  const [pin, reactions] = await Promise.all([
-    one(
-      "SELECT id,body,sender FROM " +
-        table +
-        " m WHERE " +
-        where +
-        " AND id=(SELECT message_id FROM orbita.chat_pins WHERE topic=?)" +
-        visible,
-      ...args,
-      topic,
-      topic,
-    ),
-    all(
-      "SELECT message_id,emoji,count(*) AS total FROM orbita.chat_reactions WHERE topic=? AND message_id IN (SELECT id FROM " +
-        table +
-        " m WHERE " +
-        where +
-        visible +
-        " ORDER BY id DESC LIMIT 50) GROUP BY message_id,emoji",
-      topic,
-      ...args,
-      topic,
-    ),
-  ]);
-  return { pin, reactions };
-}
 async function publicAuthor(topic, messageId) {
   check(Number.isSafeInteger(messageId) && messageId > 0);
   const original = topic
@@ -630,7 +586,7 @@ async function command(c, b) {
         "Вход в игру запрещён",
       );
     }
-    if ((b.type === "message" && other == null) || b.type === "react")
+    if (b.type === "message" && other == null)
       check(
         !limits.some(
           (x) =>
@@ -762,31 +718,6 @@ async function command(c, b) {
         b.topic,
         b.value,
       );
-      break;
-    }
-    case "react": {
-      check(
-        c.data.topic === b.topic && ["❤️", "👍", "😂", "🔥"].includes(b.emoji),
-      );
-      await publicAuthor(b.topic, b.messageId);
-      if (
-        !(
-          await run(
-            "DELETE FROM orbita.chat_reactions WHERE topic=? AND message_id=? AND uid=? AND emoji=?",
-            b.topic,
-            b.messageId,
-            id,
-            b.emoji,
-          )
-        ).changes
-      )
-        await run(
-          "INSERT INTO orbita.chat_reactions VALUES(?,?,?,?) ON CONFLICT(topic,message_id,uid) DO UPDATE SET emoji=excluded.emoji",
-          b.topic,
-          b.messageId,
-          id,
-          b.emoji,
-        );
       break;
     }
     case "topic":

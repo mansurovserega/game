@@ -403,21 +403,29 @@ nav.oc-nav .play-tab svg {
 }
 
 .chat-screen .talk > div > div {
-  padding: 0;
+  padding: 3px 0;
 }
 .chat-screen .chat-line {
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
   text-align: left;
   font-weight: 400;
   line-height: 1.48;
   width: 100%;
   margin: 0;
-  padding: 11px 6px;
-  background: transparent;
+  padding: 9px 10px;
+  background: #b499ff05;
+  border: 1px solid #c9b5ff1c;
+  border-radius: 12px;
+  box-sizing: border-box;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 .chat-line time {
+  white-space: nowrap;
+  line-height: 21px;
   font-size: 12px;
   color: #aaa2c3;
 }
@@ -590,8 +598,7 @@ header.oc-head button.wallet:first-child {
 }
 
 .channel-head,
-.channel-row,
-.reaction-bar {
+.channel-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -601,8 +608,7 @@ header.oc-head button.wallet:first-child {
   padding: 0 10px;
 }
 .channel-head button,
-.channel-row button,
-.public-line .chat-avatar {
+.channel-row button {
   background: transparent;
   margin: 0;
   min-height: 42px;
@@ -618,15 +624,7 @@ header.oc-head button.wallet:first-child {
   color: #a5e4cd;
   font-size: 12px;
 }
-.channel-pin {
-  margin: 0 14px 6px;
-  color: #cab8eb;
-  font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex: none;
-}
+
 .directory {
   width: min(100%, 480px);
   background: #111320;
@@ -644,12 +642,19 @@ header.oc-head button.wallet:first-child {
 .channel-row button {
   min-width: 36px;
 }
-.channel-row .channel-title {
+.channel-row + .channel-row {
+  margin-top: 7px;
+}
+.directory .channel-row .channel-title {
+  border: 1px solid #b798ff66;
+  background: #b798ff0a;
+  border-radius: 14px;
+  min-width: 0;
   flex: 1;
   text-align: left;
   justify-content: flex-start;
   font-size: 14px;
-  padding: 8px 3px;
+  padding: 10px 11px;
   overflow-wrap: anywhere;
 }
 .channel-title span:first-child {
@@ -660,29 +665,26 @@ header.oc-head button.wallet:first-child {
   font-size: 11px;
   color: #aea8c2;
 }
+.directory .channel-row .channel-title[aria-current] {
+  border-color: #bd97ffb3;
+  background: #9554fc21;
+}
 .channel-title[aria-current] b {
   color: #ffcf76;
 }
-.public-line {
-  display: flex;
-  align-items: flex-start;
-}
-.public-line .chat-avatar {
+.channel-title .channel-online {
+  margin-left: auto;
   flex: none;
-  padding: 5px 2px;
+  white-space: nowrap;
+  text-align: right;
+  color: #a5e4cd;
 }
-.chat-avatar img {
-  border-radius: 50%;
-  object-fit: cover;
+.chat-actions textarea {
+  width: 100%;
+  min-height: 100px;
+  user-select: text;
 }
-.public-line .chat-line {
-  min-width: 0;
-}
-.reaction-bar button {
-  padding: 8px;
-  flex: 1;
-  margin: 0;
-}
+
 .chat-actions {
   max-height: 85dvh;
   overflow: auto;

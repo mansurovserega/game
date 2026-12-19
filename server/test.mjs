@@ -372,17 +372,26 @@ try {
   await wait(() => restored.s.feed?.length);
   const messageId = restored.s.feed[0].id;
   await act(restored, "location", { chat: true });
-  await act(restored, "react", { topic: 4, messageId, emoji: "🔥" });
-  await act(candidate, "admin", {
-    action: "pin",
-    topic: 4,
-    messageId,
-    reason: "Закрепить",
-  });
-  await wait(
-    () =>
-      restored.s.chatExtras?.pin?.id === messageId &&
-      restored.s.chatExtras.reactions.length === 1,
+  assert(
+    (
+      await restored.emitWithAck("command", {
+        type: "react",
+        topic: 4,
+        messageId,
+        emoji: "🔥",
+      })
+    ).error,
+  );
+  assert(
+    (
+      await founder.emitWithAck("command", {
+        type: "admin",
+        action: "pin",
+        topic: 4,
+        messageId,
+        reason: "Тест",
+      })
+    ).error,
   );
   await act(restored, "chatPref", {
     topic: 4,
@@ -1005,7 +1014,39 @@ try {
     const recipient = pages[1];
     const friendsTab = async (p) =>
       p.locator(".oc-nav").getByText("Друзья", { exact: true }).click();
+    async function checkCopy(page, line, expected) {
+      await page.evaluate(() =>
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: {
+            writeText: async (text) => {
+              window.copied = text;
+            },
+          },
+        }),
+      );
+      assert(
+        await line.evaluate(
+          (el) =>
+            el.querySelector("time").getBoundingClientRect().left >=
+              el.querySelector(".message-text").getBoundingClientRect().right &&
+            getComputedStyle(el).borderTopWidth === "1px" &&
+            !el.querySelector("img"),
+        ),
+      );
+      const stamp = await line.locator("time").innerText();
+      await line.click();
+      const actions = page.locator(".chat-actions");
+      await actions.getByText("Скопировать", { exact: true }).click();
+      await actions.getByText("Скопировано", { exact: true }).waitFor();
+      assert.equal(
+        await page.evaluate(() => window.copied),
+        expected.replace("TIME", stamp),
+      );
+      await actions.getByLabel("Закрыть").click();
+    }
     const original = recipient.locator(".chat-line").first();
+    await checkCopy(recipient, original, "Игрок 11 TIME: Онлайн работает");
     await original.click();
     const menu = recipient.locator(".chat-actions");
     await menu.getByText("Ответить").click();
@@ -1015,11 +1056,17 @@ try {
     await recipient.locator(".talk input").press("Enter");
     await chat.locator(".chat-line strong").waitFor();
     assert.match(
-      await chat.locator(".chat-line").last().innerText(),
-      /^\d\d:\d\d Игрок 12 вам: Привет!$/,
+      await chat.locator(".chat-line .message-text").last().innerText(),
+      /^Игрок 12 вам: Привет!$/,
     );
     for (const viewer of [recipient, pages[2]])
       await viewer.getByText("Игрок 12 для Игрок 11: Привет!").waitFor();
+    await checkCopy(
+      chat,
+      chat.locator(".chat-line").last(),
+      "Игрок 12 для Игрок 11 TIME: Привет!",
+    );
+    await chat.screenshot({ path: ".test-lines.png" });
     await tag.click();
     await recipient.locator(".talk input").fill("Для всех");
     await recipient.locator(".talk input").press("Enter");
@@ -1091,8 +1138,16 @@ try {
       await chat.getByText(body, { exact: true }).waitFor();
     }
     assert.match(
-      await chat.locator(".private-chat .chat-line").first().innerText(),
-      /^\d{2}:\d{2} Игрок 11: Тест/,
+      await chat
+        .locator(".private-chat .chat-line .message-text")
+        .first()
+        .innerText(),
+      /^Игрок 11: Тест/,
+    );
+    await checkCopy(
+      chat,
+      chat.locator(".private-chat .chat-line").first(),
+      "Игрок 11 TIME: Тест 0" + "а".repeat(280),
     );
     const bounds = await chat.locator(".talk>div").evaluate((el) => {
       const form = el.nextElementSibling;

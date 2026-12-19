@@ -103,10 +103,7 @@ export type State = {
   participants: number[][];
 
   unreadTopics: { topic: number; total: number }[];
-  chatExtras?: {
-    pin?: Message;
-    reactions: { message_id: number; emoji: string; total: number }[];
-  };
+
   topic: number;
   feed?: Message[];
   rooms: Meta[];
@@ -337,7 +334,7 @@ function ChannelBar({
     heading.current?.focus({ preventScroll: true });
     if (dialog.current) dialog.current.scrollTop = 0;
   }
-  const pin = d.chatExtras?.pin;
+
   return (
     <>
       <div className="channel-head">
@@ -346,11 +343,7 @@ function ChannelBar({
         </button>
         <button onClick={() => show(true)}>{members.length} онлайн</button>
       </div>
-      {pin && (
-        <div className="channel-pin">
-          📌 {d.users[pin.sender]?.name} · {pin.body}
-        </div>
-      )}
+
       <dialog
         className="directory"
         aria-labelledby="channel-directory-title"
@@ -399,15 +392,15 @@ function ChannelBar({
                     <span>
                       <b>{d.topics[i]}</b>
                       <small>{channels[i][1]}</small>
-                      <small>
-                        {d.participants[i]?.length || 0} онлайн{" "}
-                        {i !== t &&
-                        d.unreadTopics.find((x) => x.topic === i)?.total
-                          ? " · +" +
-                            d.unreadTopics.find((x) => x.topic === i)?.total
-                          : ""}
-                      </small>
                     </span>
+                    <small className="channel-online">
+                      {d.participants[i]?.length || 0} онлайн{" "}
+                      {i !== t &&
+                      d.unreadTopics.find((x) => x.topic === i)?.total
+                        ? " · +" +
+                          d.unreadTopics.find((x) => x.topic === i)?.total
+                        : ""}
+                    </small>
                   </button>
                 </div>
               ))}
@@ -417,7 +410,6 @@ function ChannelBar({
   );
 }
 function Chat({
-  channel,
   gift,
   hide,
   me,
@@ -428,7 +420,6 @@ function Chat({
   visit,
   enabled = true,
 }: {
-  channel?: { data: State; cmd: Cmd };
   gift?: (x: number) => void;
   items: Message[];
   me?: number;
@@ -443,12 +434,27 @@ function Chat({
   visit?: (id: number) => void;
   enabled?: boolean;
 }) {
-  const topic = channel?.data.topic,
-    extras = channel?.data.chatExtras,
-    rank = channel?.data.admin;
-  const canPin =
-    rank?.permissions.includes("pin") &&
-    (rank.level >= 2 || rank.scope === -1 || rank.scope === topic);
+  const [copyState, copyStatus] = useState("");
+  function copyText(m: Message) {
+    const target = m.reply_to != null ? " для " + users[m.reply_to].name : "";
+    return (
+      users[m.sender].name +
+      target +
+      " " +
+      chatTime.format(m.stamp) +
+      ": " +
+      m.body
+    );
+  }
+  async function copyMessage(m: Message) {
+    const current = flow.current;
+    try {
+      await navigator.clipboard.writeText(copyText(m));
+      if (current === flow.current) copyStatus("Скопировано");
+    } catch {
+      if (current === flow.current) copyStatus("manual");
+    }
+  }
   const mention = useRef<Message | null>(null);
   const [selected, select] = useState<Message | null>(null),
     [reply, setReply] = useState<Message | null>(null),
@@ -475,63 +481,46 @@ function Chat({
         {items.map((m) => {
           const line = (
             <>
-              <time>{chatTime.format(m.stamp)}</time>{" "}
-              <b style={{ color: users[m.sender]?.color }}>
-                {users[m.sender]?.name}
-              </b>
-              {m.reply_to != null &&
-                (m.reply_to === me ? (
-                  " вам"
+              <span className="message-text">
+                <b style={{ color: users[m.sender]?.color }}>
+                  {users[m.sender]?.name}
+                </b>
+                {m.reply_to != null &&
+                  (m.reply_to === me ? (
+                    " вам"
+                  ) : (
+                    <>
+                      {" "}
+                      для{" "}
+                      <span style={{ color: users[m.reply_to]?.color }}>
+                        {users[m.reply_to]?.name}
+                      </span>
+                    </>
+                  ))}
+                {": "}
+                {m.reply_to === me && me != null ? (
+                  <strong>{m.body}</strong>
                 ) : (
-                  <>
-                    {" "}
-                    для{" "}
-                    <span style={{ color: users[m.reply_to]?.color }}>
-                      {users[m.reply_to]?.name}
-                    </span>
-                  </>
-                ))}
-              {": "}
-              {m.reply_to === me && me != null ? (
-                <strong>{m.body}</strong>
-              ) : (
-                <span>{m.body}</span>
-              )}
+                  <span>{m.body}</span>
+                )}
+              </span>
+              <time>{chatTime.format(m.stamp)}</time>
             </>
           );
           return (
-            <div key={m.id} className={visit ? "public-line" : undefined}>
-              {visit && (
-                <button
-                  className="chat-avatar"
-                  aria-label={"Профиль · " + users[m.sender].name}
-                  onClick={() => visit(m.sender)}
-                >
-                  {face(users[m.sender], 32)}
-                </button>
-              )}
-              {visit ? (
-                <button
-                  type="button"
-                  className="chat-line"
-                  onClick={() => {
-                    setStage("actions");
-                    select(m);
-                    modal.current?.showModal();
-                  }}
-                >
-                  {line}
-                  {extras?.reactions
-                    .filter((x) => x.message_id === m.id)
-                    .map((x) => (
-                      <small key={x.emoji}>
-                        {x.emoji} {x.total}
-                      </small>
-                    ))}
-                </button>
-              ) : (
-                <div className="chat-line">{line}</div>
-              )}
+            <div key={m.id}>
+              <button
+                type="button"
+                className="chat-line"
+                onClick={() => {
+                  copyStatus("");
+                  setStage("actions");
+                  select(m);
+                  modal.current?.showModal();
+                }}
+              >
+                {line}
+              </button>
             </div>
           );
         })}
@@ -578,178 +567,157 @@ function Chat({
           <Send size={18} />
         </button>
       </form>
-      {visit && (
-        <dialog
-          className="chat-actions"
-          aria-label="Действия с сообщением"
-          ref={modal}
-          onCancel={close}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) close();
-          }}
-        >
-          {selected && (
-            <article>
-              <header>
-                <b style={{ color: users[selected.sender].color }}>
-                  {users[selected.sender].name}
-                </b>
-                <button aria-label="Закрыть" onClick={close}>
-                  ×
-                </button>
-              </header>
-              <p>{selected.body}</p>
-              {stage === "done" ? (
-                <>
-                  <p role="status">Жалоба сохранена</p>
-                  <button onClick={close}>Готово</button>
-                </>
-              ) : stage !== "actions" ? (
-                <>
-                  <b>Что нарушил пользователь?</b>
-                  {stage === "error" && (
-                    <p role="alert">
-                      Не удалось отправить жалобу. Попробуйте снова.
-                    </p>
-                  )}
-                  {["Флуд", "Неадекватное поведение", "Реклама", "Интим"].map(
-                    (reason) => (
-                      <button
-                        key={reason}
-                        disabled={stage === "sending"}
-                        onClick={async () => {
-                          const current = flow.current;
-                          setStage("sending");
-                          const ok = await report?.(selected.id, reason);
-                          if (current === flow.current)
-                            setStage(ok ? "done" : "error");
-                        }}
-                      >
-                        {reason}
-                      </button>
-                    ),
-                  )}
-                  <button
-                    className="menu-back"
-                    disabled={stage === "sending"}
-                    onClick={() => setStage("actions")}
-                  >
-                    Назад
-                  </button>
-                </>
-              ) : (
-                <>
-                  <div className="reaction-bar">
-                    {["❤️", "👍", "😂", "🔥"].map((emoji) => (
-                      <button
-                        key={emoji}
-                        onClick={() => {
-                          channel?.cmd("react", {
-                            topic,
-                            messageId: selected.id,
-                            emoji,
-                          });
-                          close();
-                        }}
-                      >
-                        {emoji}
-                      </button>
-                    ))}
-                  </div>
-                  {canPin && (
+      <dialog
+        className="chat-actions"
+        aria-label="Действия с сообщением"
+        ref={modal}
+        onCancel={close}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) close();
+        }}
+      >
+        {selected && (
+          <article>
+            <header>
+              <b style={{ color: users[selected.sender].color }}>
+                {users[selected.sender].name}
+              </b>
+              <button aria-label="Закрыть" onClick={close}>
+                ×
+              </button>
+            </header>
+            <p>{selected.body}</p>
+            {stage === "done" ? (
+              <>
+                <p role="status">Жалоба сохранена</p>
+                <button onClick={close}>Готово</button>
+              </>
+            ) : stage !== "actions" ? (
+              <>
+                <b>Что нарушил пользователь?</b>
+                {stage === "error" && (
+                  <p role="alert">
+                    Не удалось отправить жалобу. Попробуйте снова.
+                  </p>
+                )}
+                {["Флуд", "Неадекватное поведение", "Реклама", "Интим"].map(
+                  (reason) => (
                     <button
-                      onClick={() => {
-                        const remove = extras?.pin?.id === selected.id;
-                        channel?.cmd("admin", {
-                          action: "pin",
-                          topic,
-                          messageId: selected.id,
-                          remove,
-                          reason: remove ? "Открепить" : "Закрепить",
-                        });
-                        close();
+                      key={reason}
+                      disabled={stage === "sending"}
+                      onClick={async () => {
+                        const current = flow.current;
+                        setStage("sending");
+                        const ok = await report?.(selected.id, reason);
+                        if (current === flow.current)
+                          setStage(ok ? "done" : "error");
                       }}
                     >
-                      {extras?.pin?.id === selected.id
-                        ? "Открепить"
-                        : "Закрепить"}
+                      {reason}
                     </button>
-                  )}
-                  {selected.sender !== me && (
-                    <>
-                      <button
-                        onClick={() => {
-                          close();
-                          gift?.(selected.sender);
-                        }}
-                      >
-                        Подарок
-                      </button>
-                      <button
-                        onClick={() => {
-                          mention.current = selected;
-                          S((v) =>
-                            ("@" + users[selected.sender].name + " " + v).slice(
-                              0,
-                              300,
-                            ),
-                          );
-                          close();
-                          input.current?.focus();
-                        }}
-                      >
-                        Упомянуть
-                      </button>
-                    </>
-                  )}
-                  <button
-                    onClick={() => {
-                      setReply(selected);
-                      close();
-                      input.current?.focus();
-                    }}
-                  >
-                    Ответить
-                  </button>
-                  <button
-                    onClick={() => {
-                      close();
-                      visit(selected.sender);
-                    }}
-                  >
-                    Профиль
-                  </button>
-                  <button
-                    hidden={!hide || selected.sender === me}
-                    style={
-                      !hide || selected.sender === me
-                        ? { display: "none" }
-                        : undefined
-                    }
-                    onClick={async () => {
-                      const reason = prompt("Причина удаления сообщения");
-                      if (reason && (await hide?.(selected.id, reason)))
+                  ),
+                )}
+                <button
+                  className="menu-back"
+                  disabled={stage === "sending"}
+                  onClick={() => setStage("actions")}
+                >
+                  Назад
+                </button>
+              </>
+            ) : (
+              <>
+                <button onClick={() => copyMessage(selected)}>
+                  {copyState === "Скопировано" ? copyState : "Скопировать"}
+                </button>
+                {copyState === "manual" && (
+                  <textarea
+                    readOnly
+                    aria-label="Текст для копирования"
+                    ref={(el) => el?.select()}
+                    value={copyText(selected)}
+                  />
+                )}
+                {visit && (
+                  <>
+                    {selected.sender !== me && (
+                      <>
+                        <button
+                          onClick={() => {
+                            close();
+                            gift?.(selected.sender);
+                          }}
+                        >
+                          Подарок
+                        </button>
+                        <button
+                          onClick={() => {
+                            mention.current = selected;
+                            S((v) =>
+                              (
+                                "@" +
+                                users[selected.sender].name +
+                                " " +
+                                v
+                              ).slice(0, 300),
+                            );
+                            close();
+                            input.current?.focus();
+                          }}
+                        >
+                          Упомянуть
+                        </button>
+                      </>
+                    )}
+                    <button
+                      onClick={() => {
+                        setReply(selected);
                         close();
-                    }}
-                  >
-                    Удалить сообщение
-                  </button>
-                  <button
-                    className="report-action"
-                    disabled={selected.sender === me}
-                    onClick={() => setStage("reasons")}
-                  >
-                    Пожаловаться
-                  </button>
-                  <button className="menu-back" onClick={close}>
-                    Назад
-                  </button>
-                </>
-              )}
-            </article>
-          )}
-        </dialog>
-      )}
+                        input.current?.focus();
+                      }}
+                    >
+                      Ответить
+                    </button>
+                    <button
+                      onClick={() => {
+                        close();
+                        visit(selected.sender);
+                      }}
+                    >
+                      Профиль
+                    </button>
+                    <button
+                      hidden={!hide || selected.sender === me}
+                      style={
+                        !hide || selected.sender === me
+                          ? { display: "none" }
+                          : undefined
+                      }
+                      onClick={async () => {
+                        const reason = prompt("Причина удаления сообщения");
+                        if (reason && (await hide?.(selected.id, reason)))
+                          close();
+                      }}
+                    >
+                      Удалить сообщение
+                    </button>
+                    <button
+                      className="report-action"
+                      disabled={selected.sender === me}
+                      onClick={() => setStage("reasons")}
+                    >
+                      Пожаловаться
+                    </button>
+                  </>
+                )}
+                <button className="menu-back" onClick={close}>
+                  Назад
+                </button>
+              </>
+            )}
+          </article>
+        )}
+      </dialog>
     </section>
   );
 }
@@ -1473,7 +1441,6 @@ function World({
               }}
             />
             <Chat
-              channel={{ data, cmd }}
               gift={(x) => {
                 W(x);
                 go(10);
