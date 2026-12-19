@@ -338,52 +338,53 @@ function Chat({
     <section className="talk">
       <div ref={ref}>
         {!items.length && <p>Здесь пока нет сообщений</p>}
-        {items.map((m, i) => (
-          <div key={m.id}>
-            {visit ? (
-              <button
-                type="button"
-                className="chat-line"
-                onClick={() => {
-                  setStage("actions");
-                  select(m);
-                  modal.current?.showModal();
-                }}
-              >
-                <time>{chatTime.format(m.stamp)}</time>{" "}
-                <b style={{ color: users[m.sender]?.color }}>
-                  {users[m.sender]?.name}
-                </b>
-                {m.reply_to != null &&
-                  (m.reply_to === me ? (
-                    " вам"
-                  ) : (
-                    <>
-                      {" "}
-                      для{" "}
-                      <span style={{ color: users[m.reply_to]?.color }}>
-                        {users[m.reply_to]?.name}
-                      </span>
-                    </>
-                  ))}
-                {": "}
-                {m.reply_to === me && me != null ? (
-                  <strong>{m.body}</strong>
+        {items.map((m) => {
+          const line = (
+            <>
+              <time>{chatTime.format(m.stamp)}</time>{" "}
+              <b style={{ color: users[m.sender]?.color }}>
+                {users[m.sender]?.name}
+              </b>
+              {m.reply_to != null &&
+                (m.reply_to === me ? (
+                  " вам"
                 ) : (
-                  <span>{m.body}</span>
-                )}
-              </button>
-            ) : (
-              <>
-                <b style={{ color: users[m.sender]?.color }}>
-                  {users[m.sender]?.name}
-                </b>{" "}
-                <small>{stamp(m.stamp)}</small>
-                <div>{m.body}</div>
-              </>
-            )}
-          </div>
-        ))}
+                  <>
+                    {" "}
+                    для{" "}
+                    <span style={{ color: users[m.reply_to]?.color }}>
+                      {users[m.reply_to]?.name}
+                    </span>
+                  </>
+                ))}
+              {": "}
+              {m.reply_to === me && me != null ? (
+                <strong>{m.body}</strong>
+              ) : (
+                <span>{m.body}</span>
+              )}
+            </>
+          );
+          return (
+            <div key={m.id}>
+              {visit ? (
+                <button
+                  type="button"
+                  className="chat-line"
+                  onClick={() => {
+                    setStage("actions");
+                    select(m);
+                    modal.current?.showModal();
+                  }}
+                >
+                  {line}
+                </button>
+              ) : (
+                <div className="chat-line">{line}</div>
+              )}
+            </div>
+          );
+        })}
       </div>
       <form
         onSubmit={async (e) => {
@@ -997,13 +998,23 @@ function World({
     [3, "Профиль", UserRound],
   ] as const;
 
+  const wallet = (
+    <button className="wallet" onClick={() => go(4)}>
+      <img src={coin} alt="" />
+      {me.balance} OC
+    </button>
+  );
   return (
     <>
       <header className="oc-head">
-        <button className="oc-brand" onClick={() => go(0)}>
-          <img src={planet} />
-          ОРБИТА
-        </button>
+        {page === 0 ? (
+          <button className="oc-brand" onClick={() => go(0)}>
+            <img src={planet} />
+            ОРБИТА
+          </button>
+        ) : (
+          wallet
+        )}
         <button aria-label="Уведомления" onClick={() => go(5)}>
           <Bell />
           {badge(alerts.filter((x) => !x.seen).length)}
@@ -1013,17 +1024,14 @@ function World({
           {badge(new Set(unread.map((x) => x.sender)).size)}
         </button>
       </header>
-      {![2, 3, 8, 9, 13].includes(page) && (
+      {page === 0 && (
         <div className="oc-home home-profile">
           <div className="oc-account">
             <button onClick={() => go(3)}>
               {face(u, 46)}
               <span style={{ color: u.color }}>{u.name}</span>
             </button>
-            <button onClick={() => go(4)}>
-              <img src={coin} alt="" />
-              {me.balance} OC
-            </button>
+            {wallet}
           </div>
         </div>
       )}

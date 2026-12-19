@@ -593,19 +593,17 @@ try {
     for (const title of ["Друзья", "Профиль", "Чат", "Играть"]) {
       await splash.locator(".oc-nav").getByText(title, { exact: true }).click();
       await splash.locator("main").evaluate((node) => (node.scrollTop = 300));
-      assert.deepEqual(
-        await panels(),
-        title === "Играть" ? fixed : [fixed[0], fixed[2]],
+      assert.deepEqual(await panels(), [fixed[0], fixed[2]]);
+      assert.equal(await splash.locator(".oc-brand,.home-profile").count(), 0);
+      assert.match(await splash.locator(".oc-head .wallet").innerText(), /OC/);
+      assert.equal(
+        await splash.evaluate(
+          () =>
+            document.querySelector("main").getBoundingClientRect().top -
+            document.querySelector(".oc-head").getBoundingClientRect().bottom,
+        ),
+        0,
       );
-      if (title !== "Играть")
-        assert.equal(
-          await splash.evaluate(
-            () =>
-              document.querySelector("main").getBoundingClientRect().top -
-              document.querySelector(".oc-head").getBoundingClientRect().bottom,
-          ),
-          0,
-        );
     }
 
     await splash.locator(".oc-nav").getByText("Профиль").click();
@@ -798,6 +796,10 @@ try {
       await chat.locator(".talk input").press("Enter");
       await chat.getByText(body, { exact: true }).waitFor();
     }
+    assert.match(
+      await chat.locator(".private-chat .chat-line").first().innerText(),
+      /^\d{2}:\d{2} Игрок 11: Тест/,
+    );
     const bounds = await chat.locator(".talk>div").evaluate((el) => {
       const form = el.nextElementSibling;
       const bottom = form.getBoundingClientRect().bottom;

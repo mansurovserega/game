@@ -567,14 +567,17 @@ nav.oc-nav .play-tab svg {
   padding: 10px 0;
   color: #cca7ff;
 }
-.private-chat .talk > div > div {
-  padding: 9px 6px;
-  line-height: 1.45;
-  white-space: pre-wrap;
+header.oc-head button.wallet:first-child {
+  font: inherit;
+  font-weight: 800;
+  font-size: clamp(14px, 4.4vw, 17px);
+  color: #ffd176;
+  white-space: nowrap;
+  gap: 5px;
 }
-.private-chat .talk small {
-  color: #aaa2c3;
-  font-size: 12px;
+.oc-head .wallet img {
+  width: 25px;
+  height: 25px;
 }
 .conversation-back {
   justify-content: flex-start;
