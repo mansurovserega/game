@@ -509,3 +509,16 @@ nav.oc-nav .play-tab svg {
   background: transparent;
   color: #d7c2fb;
 }
+
+#root > main:has(.friends-empty) {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+.friends-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  color: #c7bfd9;
+  font-size: 17px;
+}

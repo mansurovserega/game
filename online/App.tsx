@@ -1201,30 +1201,23 @@ function World({
             />
           </div>
         ) : page === 2 ? (
-          <section>
-            <h2>Друзья</h2>
-            {confirmed.length ? (
-              <>
-                <input
-                  placeholder="Найти друга по имени или ID"
-                  value={q}
-                  onChange={(e) => Q(e.target.value)}
-                />
-                {matches.length ? (
-                  matches.map((x) => row(x))
-                ) : (
-                  <p>Среди друзей совпадений нет.</p>
-                )}
-              </>
-            ) : (
-              <>
-                <p>
-                  Пока нет друзей. Нажмите на имя в чате и выберите «Дружить».
-                </p>
-                <button onClick={() => go(13)}>Перейти в чат</button>
-              </>
-            )}
-          </section>
+          confirmed.length ? (
+            <section>
+              <h2>Друзья</h2>
+              <input
+                placeholder="Найти друга по имени или ID"
+                value={q}
+                onChange={(e) => Q(e.target.value)}
+              />
+              {matches.length ? (
+                matches.map((x) => row(x))
+              ) : (
+                <p>Среди друзей совпадений нет.</p>
+              )}
+            </section>
+          ) : (
+            <div className="friends-empty">Нет друзей</div>
+          )
         ) : page === 3 ? (
           <section>
             <h2>

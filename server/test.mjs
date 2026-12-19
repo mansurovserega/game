@@ -641,9 +641,9 @@ try {
     await recipient.getByText("Дружить", { exact: true }).click();
     await recipient.getByText("Отменить заявку").waitFor();
     await friendsTab(recipient);
-    await recipient.getByText("Пока нет друзей.", { exact: false }).waitFor();
+    await recipient.getByText("Нет друзей", { exact: true }).waitFor();
     await friendsTab(chat);
-    await chat.getByText("Пока нет друзей.", { exact: false }).waitFor();
+    await chat.getByText("Нет друзей", { exact: true }).waitFor();
     await chat.getByLabel("Уведомления", { exact: true }).click();
     await chat.getByText("Входящая заявка", { exact: true }).click();
     await chat.getByText("Принять заявку").click();
