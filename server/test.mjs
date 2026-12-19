@@ -465,7 +465,31 @@ try {
     const recipient = pages[1];
     const friendsTab = async (p) =>
       p.locator(".oc-nav").getByText("Друзья", { exact: true }).click();
-    await recipient.locator(".chat-author").first().click();
+    const original = recipient.locator(".chat-line").first();
+    await original.click();
+    const menu = recipient.locator(".chat-actions");
+    await menu.getByText("Ответить").click();
+    const tag = recipient.locator(".reply-tag");
+    assert.equal(await tag.innerText(), "Игрок ×");
+    await recipient.locator(".talk input").fill("Привет!");
+    await recipient.locator(".talk input").press("Enter");
+    await chat.locator(".chat-line strong").waitFor();
+    assert.match(
+      await chat.locator(".chat-line").last().innerText(),
+      /^\d\d:\d\d Игрок 12 вам: Привет!$/,
+    );
+    for (const viewer of [recipient, pages[2]])
+      await viewer.getByText("Игрок 12 для Игрок 11: Привет!").waitFor();
+    await tag.click();
+    await recipient.locator(".talk input").fill("Для всех");
+    await recipient.locator(".talk input").press("Enter");
+    await chat.getByText("Игрок 12: Для всех").waitFor();
+    await original.click();
+    await menu.getByText("Пожаловаться").click();
+    await menu.getByText("Жалоба сохранена").waitFor();
+    await menu.getByLabel("Закрыть").click();
+    await original.click();
+    await menu.getByText("Профиль").click();
     await recipient.getByText("Дружить", { exact: true }).click();
     await recipient.getByText("Отменить заявку").waitFor();
     await friendsTab(recipient);

@@ -27,3 +27,9 @@ CREATE TABLE IF NOT EXISTS onboarding(uid INTEGER PRIMARY KEY REFERENCES account
 
 CREATE TABLE IF NOT EXISTS topic_messages(id INTEGER PRIMARY KEY,topic INTEGER NOT NULL CHECK(topic BETWEEN 1 AND 6),sender INTEGER NOT NULL REFERENCES account(id),body TEXT NOT NULL,stamp BIGINT NOT NULL);
 CREATE INDEX IF NOT EXISTS topic_history ON topic_messages(topic,id);
+
+CREATE TABLE IF NOT EXISTS chat_reports(
+ reporter INTEGER NOT NULL REFERENCES account(id),topic INTEGER NOT NULL,
+ message_id BIGINT NOT NULL, stamp BIGINT NOT NULL,
+ PRIMARY KEY(reporter,topic,message_id)
+);

@@ -101,7 +101,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "chats-1" });
+    res.json({ ok: true, database, release: "chat-actions-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -326,7 +326,7 @@ function broadcast() {
               topic,
               (
                 await all(
-                  "SELECT id,sender,body,stamp FROM orbita.topic_messages WHERE topic=? ORDER BY id DESC LIMIT 50",
+                  "SELECT id,sender,body,stamp,reply_to FROM orbita.topic_messages WHERE topic=? ORDER BY id DESC LIMIT 50",
                   topic,
                 )
               ).reverse(),
@@ -367,6 +367,21 @@ io.use(async (c, next) => {
 });
 const offline = new Map();
 const exitRoom = lobby.exit;
+async function publicAuthor(topic, messageId) {
+  check(Number.isSafeInteger(messageId) && messageId > 0);
+  const original = topic
+    ? await one(
+        "SELECT sender FROM orbita.topic_messages WHERE id=? AND topic=?",
+        messageId,
+        topic,
+      )
+    : await one(
+        "SELECT sender FROM orbita.messages WHERE id=? AND recipient IS NULL",
+        messageId,
+      );
+  check(original, "Сообщение недоступно");
+  return original.sender;
+}
 async function command(c, b) {
   const id = c.data.uid,
     r = roomOf(id),
@@ -455,31 +470,52 @@ async function command(c, b) {
       );
       c.data.topic = b.topic;
       break;
-    case "message":
+    case "report": {
+      check(b.topic === c.data.topic);
+      const author = await publicAuthor(b.topic, b.messageId);
+      check(author !== id);
+      await run(
+        "INSERT INTO orbita.chat_reports(reporter,topic,message_id,stamp) VALUES(?,?,?,?) ON CONFLICT DO NOTHING",
+        id,
+        b.topic,
+        b.messageId,
+        now,
+      );
+      break;
+    }
+    case "message": {
+      let target = null;
       if (other == null) {
         check(
           (b.topic ?? 0) === c.data.topic,
           "Чат изменился. Повторите отправку.",
         );
+        target =
+          b.replyId == null
+            ? null
+            : await publicAuthor(c.data.topic, b.replyId);
         if (c.data.topic) {
           await run(
-            "INSERT INTO orbita.topic_messages(topic,sender,body,stamp) VALUES(?,?,?,?)",
+            "INSERT INTO orbita.topic_messages(topic,sender,body,stamp,reply_to) VALUES(?,?,?,?,?)",
             c.data.topic,
             id,
             clean(b.body, 500),
             now,
+            target,
           );
           break;
         }
       }
       await run(
-        "INSERT INTO orbita.messages(sender,recipient,body,stamp) VALUES(?,?,?,?)",
+        "INSERT INTO orbita.messages(sender,recipient,body,stamp,reply_to) VALUES(?,?,?,?,?)",
         id,
         other ?? null,
         clean(b.body, 500),
         now,
+        target,
       );
       break;
+    }
     case "read":
       await run(
         "UPDATE orbita.messages SET seen=1 WHERE recipient=? AND sender=?",

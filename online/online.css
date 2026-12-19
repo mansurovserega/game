@@ -439,11 +439,68 @@ nav.oc-nav .play-tab svg {
   background: #211936;
 }
 
-.public-chat .chat-author {
-  display: inline;
+.public-chat .talk > div > div {
   padding: 0;
+}
+.public-chat .chat-line {
+  display: block;
+  text-align: left;
+  font-weight: 400;
+  line-height: 1.48;
+  width: 100%;
   margin: 0;
+  padding: 11px 6px;
+  background: transparent;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.chat-line time {
+  font-size: 12px;
+  color: #aaa2c3;
+}
+.chat-line strong {
+  font-weight: 800;
+  color: #fff;
+}
+.public-chat .talk form .reply-tag {
+  width: auto;
+  max-width: 38%;
+  padding: 0 9px;
+  font-size: 14px;
+  background: #432465;
+  color: #f1deff;
+  overflow: hidden;
+}
+.chat-actions {
+  padding: 0;
+  width: min(340px, 92vw);
+  background: #211934;
+  border: 1px solid #976ace80;
+}
+.chat-actions article {
+  padding: 16px;
+}
+.chat-actions header {
+  position: static;
+  height: auto;
   background: none;
-  color: #d7b0ff;
-  font-weight: 700;
+  justify-content: space-between;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.chat-actions p {
+  max-height: 18dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: #d1c8e3;
+}
+.chat-actions article > button {
+  display: block;
+  width: 100%;
+  background: #38285b;
+  margin-top: 7px;
+}
+.chat-actions article > button:last-child {
+  color: #ffafbf;
+  background: #49243e;
 }

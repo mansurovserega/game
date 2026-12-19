@@ -51,6 +51,19 @@ if (url) {
   mkdirSync(dir, { recursive: true });
   sqlite = new DatabaseSync(dir + "/orbita.sqlite");
   sqlite.exec(read("sqlite.sql"));
+  for (const table of ["messages", "topic_messages"]) {
+    if (
+      !sqlite
+        .prepare("PRAGMA table_info(" + table + ")")
+        .all()
+        .some((c) => c.name === "reply_to")
+    )
+      sqlite.exec(
+        "ALTER TABLE " +
+          table +
+          " ADD COLUMN reply_to INTEGER REFERENCES account(id)",
+      );
+  }
 }
 const localSQL = (q) => q.replaceAll("orbita.", "");
 async function query(q, args) {

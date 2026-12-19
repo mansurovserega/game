@@ -51,6 +51,8 @@ type User = {
   created: number;
 };
 type Message = {
+  id: number;
+  reply_to?: number;
   sender: number;
   recipient?: number;
   stamp: number;
@@ -270,7 +272,20 @@ function Login({ appId }: { appId: string }) {
     </div>
   );
 }
+const chatTime = new Intl.DateTimeFormat("ru-RU", {
+  timeZone: "Europe/Moscow",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const segments = new Intl.Segmenter("ru", { granularity: "grapheme" });
+const shortName = (name: string) =>
+  Array.from(segments.segment(name.trim()), (x) => x.segment)
+    .slice(0, 6)
+    .join("")
+    .trimEnd();
 function Chat({
+  me,
+  report,
   items,
   send,
   users,
@@ -278,11 +293,22 @@ function Chat({
   enabled = true,
 }: {
   items: Message[];
-  send: (body: string) => Promise<boolean>;
+  me?: number;
+  report?: (id: number) => Promise<boolean>;
+  send: (body: string, replyId?: number) => Promise<boolean>;
   users: State["users"];
   visit?: (id: number) => void;
   enabled?: boolean;
 }) {
+  const [selected, select] = useState<Message | null>(null),
+    [reply, setReply] = useState<Message | null>(null),
+    [reported, setReported] = useState(false);
+  const modal = useRef<HTMLDialogElement>(null),
+    input = useRef<HTMLInputElement>(null);
+  const close = () => {
+    modal.current?.close();
+    select(null);
+  };
   const [text, S] = useState(""),
     ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -293,26 +319,61 @@ function Chat({
       <div ref={ref}>
         {!items.length && <p>Здесь пока нет сообщений</p>}
         {items.map((m, i) => (
-          <div key={i}>
+          <div key={m.id}>
             {visit ? (
-              <button className="chat-author" onClick={() => visit(m.sender)}>
-                {users[m.sender]?.name}
+              <button
+                type="button"
+                className="chat-line"
+                onClick={() => {
+                  setReported(false);
+                  select(m);
+                  modal.current?.showModal();
+                }}
+              >
+                <time>{chatTime.format(m.stamp)}</time>{" "}
+                <b>{users[m.sender]?.name}</b>
+                {m.reply_to != null &&
+                  (m.reply_to === me
+                    ? " вам"
+                    : " для " + users[m.reply_to]?.name)}
+                {": "}
+                {m.reply_to === me && me != null ? (
+                  <strong>{m.body}</strong>
+                ) : (
+                  <span>{m.body}</span>
+                )}
               </button>
             ) : (
-              <b>{users[m.sender]?.name}</b>
-            )}{" "}
-            <small>{stamp(m.stamp)}</small>
-            <div>{m.body}</div>
+              <>
+                <b>{users[m.sender]?.name}</b> <small>{stamp(m.stamp)}</small>
+                <div>{m.body}</div>
+              </>
+            )}
           </div>
         ))}
       </div>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          if (text.trim() && (await send(text))) S("");
+          if (text.trim() && (await send(text, reply?.id)))
+            S((current) => (current === text ? "" : current));
         }}
       >
+        {reply && (
+          <button
+            type="button"
+            className="reply-tag"
+            aria-label={"Убрать ответ для " + users[reply.sender].name}
+            onClick={() => {
+              setReply(null);
+              input.current?.focus();
+            }}
+          >
+            {shortName(users[reply.sender].name)} ×
+          </button>
+        )}
         <input
+          ref={input}
           disabled={!enabled}
           value={text}
           maxLength={300}
@@ -323,6 +384,60 @@ function Chat({
           <Send size={18} />
         </button>
       </form>
+      {visit && (
+        <dialog
+          className="chat-actions"
+          aria-label="Действия с сообщением"
+          ref={modal}
+          onCancel={close}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) close();
+          }}
+        >
+          {selected && (
+            <article>
+              <header>
+                <b>{users[selected.sender].name}</b>
+                <button aria-label="Закрыть" onClick={close}>
+                  ×
+                </button>
+              </header>
+              <p>{selected.body}</p>
+              {reported ? (
+                <p role="status">Жалоба сохранена</p>
+              ) : (
+                <>
+                  <button
+                    onClick={() => {
+                      setReply(selected);
+                      close();
+                      input.current?.focus();
+                    }}
+                  >
+                    Ответить
+                  </button>
+                  <button
+                    onClick={() => {
+                      close();
+                      visit(selected.sender);
+                    }}
+                  >
+                    Профиль
+                  </button>
+                  <button
+                    disabled={selected.sender === me}
+                    onClick={async () => {
+                      if (await report?.(selected.id)) setReported(true);
+                    }}
+                  >
+                    Пожаловаться
+                  </button>
+                </>
+              )}
+            </article>
+          )}
+        </dialog>
+      )}
     </section>
   );
 }
@@ -970,6 +1085,10 @@ function World({
             </label>
             <Chat
               key={data.topic}
+              me={id}
+              report={(messageId) =>
+                cmd("report", { messageId, topic: data.topic })
+              }
               visit={(sender) => {
                 W(sender);
                 go(sender === id ? 3 : 8);
@@ -980,7 +1099,9 @@ function World({
                   ? (data.feed ?? [])
                   : messages.filter((m) => !m.recipient)
               }
-              send={(body) => cmd("message", { body, topic: data.topic })}
+              send={(body, replyId) =>
+                cmd("message", { body, replyId, topic: data.topic })
+              }
             />
           </div>
         ) : page === 2 ? (
