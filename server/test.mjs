@@ -454,7 +454,69 @@ try {
   await social(candidate, writer, "block");
   await wait(() => candidate.s.profile.restricted);
   await social(candidate, writer, "unblock");
-  console.log("Social OK");
+
+  await act(writer, "location", { visiting: writer.s.me.id });
+  await wait(() =>
+    writer.s.profile?.interests?.some((x) => x.id === candidate.s.me.id),
+  );
+  assert(!candidate.s.profile.interests);
+  await act(writer, "settings", { field: "presence", value: "none" });
+  await wait(
+    () =>
+      !candidate.s.present.includes(writer.s.me.id) &&
+      candidate.s.profile.last === null,
+  );
+  await act(writer, "settings", { field: "messages", value: "friends" });
+  const msg = { type: "message", to: writer.s.me.id, body: "Тест приватности" };
+  assert((await candidate.emitWithAck("command", msg)).error);
+  await act(writer, "friend", { to: candidate.s.me.id });
+  await act(candidate, "message", msg);
+  await act(writer, "settings", { field: "presence", value: "friends" });
+  await wait(() => candidate.s.present.includes(writer.s.me.id));
+  const headers = { Authorization: tokens[0], "Content-Type": "image/png" };
+  const image = await (
+    await import("sharp")
+  )
+    .default({
+      create: { width: 80, height: 70, channels: 3, background: "red" },
+    })
+    .png()
+    .toBuffer();
+  const upload = await fetch(url + "/api/photo?wide=0&x=0.5&y=0.5&z=1", {
+    method: "POST",
+    headers,
+    body: image,
+  });
+  assert.equal(upload.status, 200);
+  const { pic } = await upload.json();
+  assert.equal(
+    (
+      await fetch(url + "/api/original/" + pic, {
+        headers: { Authorization: tokens[1] },
+      })
+    ).status,
+    404,
+  );
+  const photoUser = await connect(tokens[0]);
+  const edit = {
+    type: "profile",
+    name: "Орион",
+    birthday: "29.2.2000",
+    pics: [pic],
+    banner: null,
+    cover: "dawn",
+    color: "#ffffff",
+  };
+  assert(
+    (await photoUser.emitWithAck("command", { ...edit, birthday: "29.2.2001" }))
+      .error,
+  );
+  await act(photoUser, "profile", edit);
+  await wait(
+    () => photoUser.s.users[photoUser.s.me.id].photo === "/api/photo/" + pic,
+  );
+  assert.equal((await fetch(url + "/api/photo/" + pic)).status, 200);
+  console.log("Owner, private originals, settings and social OK");
   if (process.env.EDGE_TEST) {
     const { chromium } = await import("playwright");
     browser = await chromium.launch({ channel: "msedge" });
@@ -545,6 +607,33 @@ try {
           0,
         );
     }
+
+    await splash.locator(".oc-nav").getByText("Профиль").click();
+    await splash.locator(".visitor-grid").waitFor();
+    assert.equal(await splash.locator(".visitor-actions").count(), 0);
+    await splash.getByLabel("Действия с профилем").click();
+    await splash.getByText("Редактировать профиль").click();
+    await splash.screenshot({ path: ".test-editor.png" });
+    const fileChooser = splash.waitForEvent("filechooser");
+    await splash.locator(".owner-tile").first().click();
+    await (
+      await fileChooser
+    ).setFiles({ name: "image.png", mimeType: "image/png", buffer: image });
+    await splash.getByText("Применить", { exact: true }).click();
+    await splash.locator(".owner-tile img").first().waitFor();
+    await splash.getByLabel("Город проживания").fill("Павло");
+    await splash
+      .locator(".owner-cities button")
+      .filter({ hasText: "Павлодар" })
+      .first()
+      .click();
+    await splash.getByText("Сохранить изменения").click();
+    await splash
+      .locator(".visitor")
+      .getByText(/Павлодар/)
+      .waitFor();
+    assert.equal(await splash.locator("main").evaluate((n) => n.scrollTop), 0);
+    await splash.screenshot({ path: ".test-own.png" });
     assert.equal(await splash.locator("#launch").count(), 0);
     await splash.reload();
     await splash.locator("main .oc-home").waitFor();

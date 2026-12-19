@@ -1,0 +1,125 @@
+.owner {
+  padding: 4px 0 30px;
+  text-align: left;
+  max-width: 590px;
+  margin: auto;
+}
+.owner-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.owner :is(h2, h3) {
+  margin: 12px 0 6px;
+}
+.owner-stack h2 {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.owner-stack label {
+  display: grid;
+  gap: 8px;
+}
+.owner-stack label:has([type="checkbox"]),
+.owner-line,
+.owner-person,
+.owner-person button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.owner-stack input[type="checkbox"] {
+  width: 24px;
+  height: 24px;
+  accent-color: #af69ff;
+  margin-left: auto;
+}
+.owner-stack input[hidden] {
+  display: none;
+}
+.owner-stack :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.owner-line > * {
+  flex: 1;
+  min-width: 0;
+  padding: 6px !important;
+}
+.owner-line .swatch {
+  height: 38px;
+  color: #17102a;
+  font-size: 18px;
+}
+.owner-line .swatch[aria-pressed="true"] {
+  outline: 2px solid white;
+}
+.owner-tile {
+  aspect-ratio: 1;
+  overflow: hidden;
+  font-size: 22px;
+}
+.owner-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.owner-tile:first-child img {
+  border-radius: 50%;
+}
+.owner .owner-cover {
+  width: 100%;
+  border-radius: 16px;
+  aspect-ratio: 16/9;
+  height: auto;
+  box-sizing: border-box;
+}
+.owner-cities {
+  max-height: 200px;
+  overflow: auto;
+  display: grid;
+  gap: 5px;
+}
+.owner small {
+  display: block;
+  font-size: 12px;
+  color: #c2b7dd;
+}
+.owner-person button:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.owner-person button:last-child {
+  font-size: 13px;
+}
+.crop-box {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  touch-action: none;
+  user-select: none;
+}
+.crop-box img {
+  pointer-events: none;
+  border-radius: 0;
+}
+.owner dialog article {
+  max-height: 76dvh;
+  overflow: auto;
+}
+.owner button {
+  margin: 0;
+}
+.owner-stack button {
+  line-height: 1.25;
+}
+.owner-stack button:not(.swatch) {
+  font-size: 14px;
+}
+.owner .owner-line .owner-tile {
+  padding: 2px !important;
+}

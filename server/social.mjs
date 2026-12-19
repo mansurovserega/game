@@ -190,6 +190,14 @@ export async function interact(id, b, { alert, credit }) {
       id,
       b.status,
     );
+    if (!rel?.started)
+      await run(
+        "INSERT INTO orbita.interests VALUES(?,?,?,?) ON CONFLICT(sender,recipient) DO UPDATE SET last_at=excluded.last_at",
+        id,
+        to,
+        now,
+        now,
+      );
     await alert(to, name + " предлагает отношения · " + b.status);
   } else if (action === "accept") {
     requireValue(rel?.proposer === to);
@@ -209,7 +217,7 @@ export async function interact(id, b, { alert, credit }) {
     await alert(to, name + " принял(а) предложение · " + rel.proposal);
   } else requireValue(false);
 }
-function age(b) {
+export function age(b) {
   const [d, m, y] = String(b).split(".").map(Number);
   const now = new Date(Date.now() + 10800000);
   const years =

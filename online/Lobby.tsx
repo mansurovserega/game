@@ -426,7 +426,7 @@ export function Tools({
                   if (await cmd("invite", { to: x.id })) setTab("sent");
                 }}
               >
-                {x.name} · ID {x.id}
+                <span style={{ color: x.color }}>{x.name}</span> · ID {x.id}
               </button>
             ))}
         </section>
@@ -443,7 +443,10 @@ export function Tools({
                 confirm("Исключить игрока?") && cmd("ban", { to: x })
               }
             >
-              Исключить · {data.users[x].name}
+              Исключить ·{" "}
+              <span style={{ color: data.users[x].color }}>
+                {data.users[x].name}
+              </span>
             </button>
           ))}
       {tab === "manage" && (

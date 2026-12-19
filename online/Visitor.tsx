@@ -1,3 +1,4 @@
+import { Owner, ownerSections, coverStyle, type Personal } from "./Owner";
 import { useState, useRef, useEffect } from "react";
 import { EllipsisVertical, MessageCircle, UserPlus, Heart } from "lucide-react";
 import type { State, Cmd } from "./App";
@@ -10,7 +11,7 @@ type Relation = {
   proposer: number | null;
   proposal: string | null;
 };
-export type VisitorData = {
+export type VisitorData = Personal & {
   id: number;
   age: number | null;
   last: number | null;
@@ -23,7 +24,8 @@ export type VisitorData = {
   partners: { id: number; status: string; started: number }[];
   relation?: Relation;
 };
-type Props = {
+export type Props = {
+  logout?: () => void;
   data: State;
   who: number;
   go: (n: number) => void;
@@ -61,7 +63,9 @@ const plural = (n: number, forms: string[]) =>
         ? 1
         : 2
   ];
-export function Visitor({ data, who, go, open, cmd, face }: Props) {
+export function Visitor({ data, who, go, open, cmd, face, logout }: Props) {
+  const [section, S] = useState(0),
+    [index, I] = useState(0);
   const u = data.users[who],
     me = data.me.id,
     p = data.profile,
@@ -81,6 +85,19 @@ export function Visitor({ data, who, go, open, cmd, face }: Props) {
   }, [notice]);
   if (!p || p.id !== who)
     return <div className="list-empty">Загрузка профиля…</div>;
+  const mine = who === me,
+    photos = p.pics.filter((x) => x.slot),
+    banner = p.pics.find((x) => !x.slot);
+  if (mine && section)
+    return (
+      <Owner
+        {...{ data, who, go, open, cmd, face, logout, section, p }}
+        back={() => {
+          document.querySelector("#root>main")?.scrollTo(0, 0);
+          S(0);
+        }}
+      />
+    );
   const own = data.friends.some((x) => x.sender === me && x.recipient === who),
     incoming = data.friends.some((x) => x.sender === who && x.recipient === me);
   const rel = p.relation;
@@ -124,7 +141,7 @@ export function Visitor({ data, who, go, open, cmd, face }: Props) {
   );
   return (
     <div className="visitor">
-      <div className="visitor-sky">
+      <div className="visitor-sky" style={coverStyle(p.cover, banner)}>
         <button
           onClick={async () => {
             try {
@@ -147,7 +164,10 @@ export function Visitor({ data, who, go, open, cmd, face }: Props) {
       <button
         className="visitor-face"
         aria-label="Увеличить аватар"
-        onClick={() => show("photo")}
+        onClick={() => {
+          I(0);
+          show("photo");
+        }}
       >
         {avatar(who, 116)}
         {online && <i />}
@@ -160,41 +180,45 @@ export function Visitor({ data, who, go, open, cmd, face }: Props) {
             .join(" · ")}
         </div>
       )}
-      <small className={online ? "here" : ""}>
-        {online
-          ? "В сети"
-          : p.last
-            ? "Последний визит · " +
-              new Date(p.last).toLocaleString("ru", {
-                day: "numeric",
-                month: "short",
-                hour: "2-digit",
-                minute: "2-digit",
-              })
-            : "Не в сети"}
-      </small>
-      <div className="visitor-actions">
-        <button disabled={p.restricted} onClick={() => go(9)}>
-          <MessageCircle />
-          Написать
-        </button>
-        <button
-          disabled={busy || (p.restricted && !own)}
-          onClick={() => act(own ? "remove" : "friend")}
-        >
-          <UserPlus />
-          {own ? "Убрать из друзей" : "В друзья"}
-          {incoming && <small>{own ? "Взаимно" : "Добавил вас"}</small>}
-        </button>
-        <button
-          disabled={busy || (p.restricted && !p.liked)}
-          onClick={() => act(p.liked ? "unlike" : "like")}
-        >
-          <Heart fill={p.liked ? "currentColor" : "none"} />
-          {p.liked ? "Дизлайк" : "Лайк"}
-          {p.likesMe && <small>{p.liked ? "Взаимно" : "Лайкнул вас"}</small>}
-        </button>
-      </div>
+      {!data.hidden?.includes(who) && (
+        <small className={online ? "here" : ""}>
+          {online
+            ? "В сети"
+            : p.last
+              ? "Последний визит · " +
+                new Date(p.last).toLocaleString("ru", {
+                  day: "numeric",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+              : "Не в сети"}
+        </small>
+      )}
+      {!mine && (
+        <div className="visitor-actions">
+          <button disabled={p.restricted} onClick={() => go(9)}>
+            <MessageCircle />
+            Написать
+          </button>
+          <button
+            disabled={busy || (p.restricted && !own)}
+            onClick={() => act(own ? "remove" : "friend")}
+          >
+            <UserPlus />
+            {own ? "Убрать из друзей" : "В друзья"}
+            {incoming && <small>{own ? "Взаимно" : "Добавил вас"}</small>}
+          </button>
+          <button
+            disabled={busy || (p.restricted && !p.liked)}
+            onClick={() => act(p.liked ? "unlike" : "like")}
+          >
+            <Heart fill={p.liked ? "currentColor" : "none"} />
+            {p.liked ? "Дизлайк" : "Лайк"}
+            {p.likesMe && <small>{p.liked ? "Взаимно" : "Лайкнул вас"}</small>}
+          </button>
+        </div>
+      )}
       {p.partners.map((x) => {
         const partner = data.users[x.id],
           days = Math.max(1, Math.floor((data.now - x.started) / 86400000) + 1);
@@ -234,7 +258,44 @@ export function Visitor({ data, who, go, open, cmd, face }: Props) {
       >
         <article>
           {mode === "photo" ? (
-            avatar(who, 300)
+            photos.length ? (
+              <>
+                <img
+                  style={{ width: "100%", borderRadius: 14 }}
+                  src={"/api/photo/" + (photos[index] || photos[0]).pic}
+                />
+                {photos.length > 1 && (
+                  <div>
+                    <button
+                      onClick={() =>
+                        I((index + photos.length - 1) % photos.length)
+                      }
+                    >
+                      ‹ Назад
+                    </button>{" "}
+                    {index + 1} / {photos.length}{" "}
+                    <button onClick={() => I((index + 1) % photos.length)}>
+                      Далее ›
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              avatar(who, 300)
+            )
+          ) : mode === "menu" && mine ? (
+            ownerSections.map((title, i) => (
+              <button
+                key={title}
+                onClick={() => {
+                  close();
+                  S(i + 1);
+                  document.querySelector("#root>main")?.scrollTo(0, 0);
+                }}
+              >
+                {title}
+              </button>
+            ))
           ) : mode === "menu" ? (
             <>
               <b>{u.name}</b>

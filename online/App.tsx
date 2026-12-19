@@ -1,16 +1,9 @@
 import { Visitor, type VisitorData } from "./Visitor";
-import {
-  Banner,
-  Panel,
-  Restrictions,
-  roles,
-  type Admin,
-  type Penalty,
-} from "./Admin";
+import { Banner, Panel, Restrictions, type Admin, type Penalty } from "./Admin";
 import { Lobby, Tools, type Meta } from "./Lobby";
 import { Glass, Connections } from "./Art";
 import type { Startup } from "./launch";
-import { useState, useEffect, useRef, type FormEvent } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { io, type Socket } from "socket.io-client";
 import bridge from "@vkontakte/vk-bridge";
@@ -119,6 +112,8 @@ export type State = {
     day: number;
     streak: number;
   };
+  hidden?: number[];
+  onlineCount?: number;
   present: number[];
   alerts: { id: number; seen: number; body: string; stamp: number }[];
   ledger: { label: string; stamp: number; amount: number }[];
@@ -162,7 +157,11 @@ function face(u: User, n = 42) {
       className="avatar"
       width={n}
       height={n}
-      src={cached.get(seed)}
+      referrerPolicy="no-referrer"
+      src={u.photo || cached.get(seed)}
+      onError={(e) => {
+        e.currentTarget.src = cached.get(seed)!;
+      }}
       alt=""
     />
   );
@@ -352,11 +351,21 @@ function Chat({
                 }}
               >
                 <time>{chatTime.format(m.stamp)}</time>{" "}
-                <b>{users[m.sender]?.name}</b>
+                <b style={{ color: users[m.sender]?.color }}>
+                  {users[m.sender]?.name}
+                </b>
                 {m.reply_to != null &&
-                  (m.reply_to === me
-                    ? " вам"
-                    : " для " + users[m.reply_to]?.name)}
+                  (m.reply_to === me ? (
+                    " вам"
+                  ) : (
+                    <>
+                      {" "}
+                      для{" "}
+                      <span style={{ color: users[m.reply_to]?.color }}>
+                        {users[m.reply_to]?.name}
+                      </span>
+                    </>
+                  ))}
                 {": "}
                 {m.reply_to === me && me != null ? (
                   <strong>{m.body}</strong>
@@ -366,7 +375,10 @@ function Chat({
               </button>
             ) : (
               <>
-                <b>{users[m.sender]?.name}</b> <small>{stamp(m.stamp)}</small>
+                <b style={{ color: users[m.sender]?.color }}>
+                  {users[m.sender]?.name}
+                </b>{" "}
+                <small>{stamp(m.stamp)}</small>
                 <div>{m.body}</div>
               </>
             )}
@@ -418,7 +430,9 @@ function Chat({
           {selected && (
             <article>
               <header>
-                <b>{users[selected.sender].name}</b>
+                <b style={{ color: users[selected.sender].color }}>
+                  {users[selected.sender].name}
+                </b>
                 <button aria-label="Закрыть" onClick={close}>
                   ×
                 </button>
@@ -534,9 +548,19 @@ function Table({
   const play = (value: unknown) => cmd("play", { nonce: r.nonce, value });
   const mine = r.pair.includes(id),
     inPair = [r.turn, r.target].includes(id);
-  const labels: Record<string, string> = {
+  const labels: Record<string, React.ReactNode> = {
     wait: "Ожидание игроков",
-    ready: r.turn === id ? "Ваш ход" : "Ход · " + users[r.turn]?.name,
+    ready:
+      r.turn === id ? (
+        "Ваш ход"
+      ) : (
+        <>
+          Ход ·{" "}
+          <span style={{ color: users[r.turn]?.color }}>
+            {users[r.turn]?.name}
+          </span>
+        </>
+      ),
     spin: "Бутылочка вращается",
     center: "В центре стола",
     choice: "Решение пары",
@@ -602,7 +626,10 @@ function Table({
       >
         {face(users[x], 52)}
         <small>
-          {place(x) + 1} · {x === id ? "Вы" : users[x].name}
+          {place(x) + 1} ·{" "}
+          <span style={{ color: users[x].color }}>
+            {x === id ? "Вы" : users[x].name}
+          </span>
         </small>
         {r.roles[x] && <small>{r.roles[x]}</small>}
       </button>
@@ -611,7 +638,10 @@ function Table({
   const votes = (v: Record<number, number>) =>
     Object.entries(v).map(([k, x]) => (
       <small key={k}>
-        {users[+k].name} → {users[x]?.name || "Воздержался"}
+        <span style={{ color: users[+k].color }}>{users[+k].name}</span> →{" "}
+        <span style={{ color: users[x]?.color }}>
+          {users[x]?.name || "Воздержался"}
+        </span>
       </small>
     ));
   return (
@@ -751,19 +781,27 @@ function Table({
         {p === "reveal" &&
           Object.entries(r.selected).map(([a, ids]) => (
             <p key={a}>
-              {users[+a].name} →{" "}
-              {ids
-                .map(
-                  (x) =>
-                    users[x].name + (r.selected[x]?.includes(+a) ? " 💜" : ""),
-                )
-                .join(", ") || "—"}
+              <span style={{ color: users[+a].color }}>{users[+a].name}</span> →{" "}
+              {ids.length
+                ? ids.map((x, i) => (
+                    <span key={x} style={{ color: users[x].color }}>
+                      {i ? ", " : ""}
+                      {users[x].name}
+                      {r.selected[x]?.includes(+a) ? " 💜" : ""}
+                    </span>
+                  ))
+                : "—"}
             </p>
           ))}
         {mine && p === "rate" && (
           <>
             <p>
-              Взаимная симпатия · {users[r.pair.find((x) => x !== id)!].name}
+              Взаимная симпатия ·{" "}
+              <span
+                style={{ color: users[r.pair.find((x) => x !== id)!].color }}
+              >
+                {users[r.pair.find((x) => x !== id)!].name}
+              </span>
             </p>
             {!r.done &&
               [1, 2, 3, 4, 5].map((x) => (
@@ -776,7 +814,8 @@ function Table({
         {r.scores &&
           r.pair.map((x) => (
             <p key={x}>
-              {users[x].name} · {r.scores![x] || "Нет оценки"} ★
+              <span style={{ color: users[x].color }}>{users[x].name}</span> ·{" "}
+              {r.scores![x] || "Нет оценки"} ★
             </p>
           ))}
         {r.done && <p>Выбор принят</p>}
@@ -876,7 +915,7 @@ function World({
     incoming = (x: number) =>
       friends.some((f) => f.sender === x && f.recipient === id);
   const others = Object.values(users).filter((x) => x.id !== id);
-  const visiting = page === 8 ? who : 0,
+  const visiting = page === 8 ? who : page === 3 ? id : 0,
     isChat = page === 13;
   useEffect(() => {
     if (live) cmd("location", { visiting, chat: isChat });
@@ -911,7 +950,7 @@ function World({
     >
       {face(x)}
       <span>
-        {x.name} · ID {x.id}
+        <b style={{ color: x.color }}>{x.name}</b> · ID {x.id}
         <small>
           {chat
             ? dm(x.id).at(-1)?.body
@@ -921,9 +960,11 @@ function World({
                 : "Добавил вас"
               : own(x.id)
                 ? "В друзьях"
-                : present.includes(x.id)
-                  ? "В сети"
-                  : "Не в сети"}
+                : data.hidden?.includes(x.id)
+                  ? ""
+                  : present.includes(x.id)
+                    ? "В сети"
+                    : "Не в сети"}
         </small>
       </span>
       {chat && badge(unread.filter((m) => m.sender === x.id).length)}
@@ -955,10 +996,7 @@ function World({
     [2, "Друзья", Users],
     [3, "Профиль", UserRound],
   ] as const;
-  const edit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    cmd("profile", Object.fromEntries(new FormData(e.currentTarget)));
-  };
+
   return (
     <>
       <header className="oc-head">
@@ -980,7 +1018,7 @@ function World({
           <div className="oc-account">
             <button onClick={() => go(3)}>
               {face(u, 46)}
-              <span>{u.name}</span>
+              <span style={{ color: u.color }}>{u.name}</span>
             </button>
             <button onClick={() => go(4)}>
               <img src={coin} alt="" />
@@ -1004,6 +1042,7 @@ function World({
       </nav>
       <main key={page}>
         {room &&
+          page !== 3 &&
           page !== 8 &&
           page !== 1 &&
           page !== 0 &&
@@ -1121,7 +1160,7 @@ function World({
                     <Icon />
                     {
                       [
-                        present.length,
+                        data.onlineCount ?? present.length,
                         others.length + 1,
                         Object.values(users).filter((x) => day(x.created) === d)
                           .length,
@@ -1240,36 +1279,18 @@ function World({
             <div className="list-empty">Нет друзей</div>
           )
         ) : page === 3 ? (
-          <section>
-            <h2>
-              {u.name} · ID {id} {data.admin && roles[data.admin.level]}
-            </h2>
-            {face(u, 80)}
-            {me.birthday && <p>Дата рождения · {me.birthday}</p>}
-            <p>Ваш ID — постоянный номер регистрации в Орбите.</p>
-            <form onSubmit={edit}>
-              <label>
-                Никнейм
-                <input
-                  name="name"
-                  required
-                  defaultValue={u.name}
-                  maxLength={24}
-                />
-              </label>
-              <label>
-                Город
-                <input name="city" defaultValue={u.city} maxLength={48} />
-              </label>
-              <label>
-                О себе
-                <textarea name="bio" defaultValue={u.bio} maxLength={300} />
-              </label>
-              <button className="primary">Сохранить</button>
-            </form>
-            <button onClick={() => go(4)}>Кошелёк · {me.balance} OC</button>
-            {!mini && <button onClick={logout}>Выйти</button>}
-          </section>
+          <Visitor
+            data={data}
+            who={id}
+            go={go}
+            cmd={cmd}
+            face={face}
+            logout={logout}
+            open={(x) => {
+              W(x);
+              go(8);
+            }}
+          />
         ) : page === 4 ? (
           <section>
             <h2>Баланс · {me.balance} OC</h2>
@@ -1408,7 +1429,8 @@ function World({
             {data.top.length ? (
               data.top.map((x) => (
                 <p key={x.id}>
-                  {users[x.id].name} · {x.total}
+                  <b style={{ color: users[x.id].color }}>{users[x.id].name}</b>{" "}
+                  · {x.total}
                 </p>
               ))
             ) : (

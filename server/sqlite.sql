@@ -46,3 +46,8 @@ CREATE TABLE IF NOT EXISTS game_events(event_id TEXT,uid INTEGER REFERENCES acco
 CREATE INDEX IF NOT EXISTS game_totals ON game_events(uid,metric);
 CREATE TABLE IF NOT EXISTS missions(code TEXT PRIMARY KEY,category TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS mission_progress(uid INTEGER REFERENCES account(id),code TEXT REFERENCES missions(code),PRIMARY KEY(uid,code));
+
+CREATE TABLE IF NOT EXISTS preferences(uid INTEGER PRIMARY KEY REFERENCES account(id),messages TEXT DEFAULT 'all',presence TEXT DEFAULT 'all',invites TEXT DEFAULT 'friends',sounds INTEGER DEFAULT 1,city_id INTEGER);
+CREATE TABLE IF NOT EXISTS interests(sender INTEGER REFERENCES account(id),recipient INTEGER REFERENCES account(id),first_at BIGINT,last_at BIGINT,PRIMARY KEY(sender,recipient));
+CREATE TABLE IF NOT EXISTS pictures(pic TEXT PRIMARY KEY,uid INTEGER REFERENCES account(id),slot INTEGER,wide INTEGER,original BYTEA,preview BYTEA,crop TEXT,created BIGINT,UNIQUE(uid,slot));
+CREATE INDEX IF NOT EXISTS picture_owner ON pictures(uid);

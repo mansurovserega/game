@@ -1,4 +1,11 @@
 import {
+  ownerRoutes,
+  saveOwner,
+  configure,
+  decorate,
+  permission,
+} from "./owner.mjs";
+import {
   recordEvents,
   interact,
   guardInteraction,
@@ -104,15 +111,16 @@ app.use((req, res, next) => {
   res.set("X-Content-Type-Options", "nosniff");
   res.set(
     "Content-Security-Policy",
-    "default-src 'self'; connect-src 'self' wss: https://id.vk.ru https://login.vk.ru https://api.vk.ru https://id.vk.com; frame-src 'self' https://id.vk.com https://id.vk.ru https://login.vk.ru; img-src 'self' data: https://*.userapi.com https://*.vkuserphoto.ru https://*.vk.com https://*.vk.ru; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'",
+    "default-src 'self'; connect-src 'self' wss: https://id.vk.ru https://login.vk.ru https://api.vk.ru https://id.vk.com; frame-src 'self' https://id.vk.com https://id.vk.ru https://login.vk.ru; img-src 'self' data: blob: https://*.userapi.com https://*.vkuserphoto.ru https://*.vk.com https://*.vk.ru; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'",
   );
   next();
 });
+
 app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "profiles-1" });
+    res.json({ ok: true, database, release: "owner-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -125,6 +133,8 @@ app.use("/api", (_, res, next) => {
       .json({ maintenance: true, error: "Технические работы" });
   next();
 });
+app.post("/api/photo", rateLimit({ windowMs: 60000, limit: 40 }));
+ownerRoutes(app, express, hash);
 async function vkSession(
   user,
   profile,
@@ -263,7 +273,7 @@ const people = async () =>
   Object.fromEntries(
     (
       await all(
-        "SELECT id,name,gender,city,bio,created,p.color,p.photo FROM orbita.account LEFT JOIN orbita.profile_data p ON p.uid=id",
+        "SELECT id,name,gender,city,bio,account.created,p.color,COALESCE('/api/photo/'||pic,p.photo) AS photo FROM orbita.account LEFT JOIN orbita.profile_data p ON p.uid=id LEFT JOIN orbita.pictures ON pictures.uid=id AND slot=1",
       )
     ).map((a) => [a.id, a]),
   );
@@ -323,7 +333,7 @@ async function personal(id) {
     ledger: await all(ledger, id),
   };
 }
-function snapshot(c, users, present, top, details, feeds, access) {
+function snapshot(c, users, present, top, details, feeds, access, visibility) {
   const rights = access(c.data.uid);
   const { admin } = rights;
   const role = admin
@@ -360,10 +370,26 @@ function snapshot(c, users, present, top, details, feeds, access) {
     });
     return;
   }
+  const hidden = new Set(
+    [...visibility]
+      .filter(
+        ([x, v]) =>
+          x !== id &&
+          (v === "none" ||
+            !friends.some((f) => f.sender === x && f.recipient === id)),
+      )
+      .map(([x]) => x),
+  );
+  if (c.data.card && hidden.has(c.data.card.id)) {
+    c.data.card.last = null;
+    delete c.data.card.topic;
+  }
   c.emit("state", {
     now: Date.now(),
     users,
-    present: [...present],
+    onlineCount: present.size,
+    present: [...present].filter((x) => !hidden.has(x)),
+    hidden: [...hidden],
     top,
     ...details,
     profile: c.data.card,
@@ -398,29 +424,36 @@ function broadcast() {
         const active = [...new Set(sockets.map((c) => c.data.topic))].filter(
           Boolean,
         );
-        const [access, users, top, pairs, channels] = await Promise.all([
-          adminState(),
-          people(),
-          all(
-            "SELECT a.id,count(*) AS total FROM orbita.account a JOIN orbita.friends f ON f.sender=a.id JOIN orbita.friends t ON f.recipient=t.sender AND t.recipient=f.sender GROUP BY a.id ORDER BY total DESC,a.id LIMIT 20",
-          ),
-          Promise.all([...present].map(async (id) => [id, await personal(id)])),
-          Promise.all(
-            active.map(async (topic) => [
-              topic,
-              (
-                await all(
-                  "SELECT id,sender,body,stamp,reply_to FROM orbita.topic_messages t WHERE topic=? AND NOT EXISTS(SELECT 1 FROM orbita.hidden_posts h WHERE h.topic=t.topic AND h.message_id=t.id) ORDER BY id DESC LIMIT 50",
-                  topic,
-                )
-              ).reverse(),
-            ]),
-          ),
-        ]);
+        const [visibility, access, users, top, pairs, channels] =
+          await Promise.all([
+            all(
+              "SELECT uid,presence FROM orbita.preferences WHERE presence<>'all'",
+            ).then((rows) => new Map(rows.map((x) => [x.uid, x.presence]))),
+            adminState(),
+            people(),
+            all(
+              "SELECT a.id,count(*) AS total FROM orbita.account a JOIN orbita.friends f ON f.sender=a.id JOIN orbita.friends t ON f.recipient=t.sender AND t.recipient=f.sender GROUP BY a.id ORDER BY total DESC,a.id LIMIT 20",
+            ),
+            Promise.all(
+              [...present].map(async (id) => [id, await personal(id)]),
+            ),
+            Promise.all(
+              active.map(async (topic) => [
+                topic,
+                (
+                  await all(
+                    "SELECT id,sender,body,stamp,reply_to FROM orbita.topic_messages t WHERE topic=? AND NOT EXISTS(SELECT 1 FROM orbita.hidden_posts h WHERE h.topic=t.topic AND h.message_id=t.id) ORDER BY id DESC LIMIT 50",
+                    topic,
+                  )
+                ).reverse(),
+              ]),
+            ),
+          ]);
         await Promise.all(
           sockets.map(async (c) => {
             const to = c.data.visiting;
             c.data.card = to ? await viewProfile(c.data.uid, to) : null;
+            if (c.data.card) await decorate(c.data.card, c.data.uid);
             if (c.data.card)
               c.data.card.topic = sockets.find(
                 (x) => x.data.uid === to && x.data.inChat,
@@ -441,6 +474,7 @@ function broadcast() {
               states.get(c.data.uid),
               feeds,
               access,
+              visibility,
             );
       });
     } catch {
@@ -514,19 +548,20 @@ async function command(c, b) {
     check(
       !to ||
         (Number.isSafeInteger(to) &&
-          to !== id &&
           (await one("SELECT id FROM orbita.account WHERE id=?", to))),
     );
     c.data.visiting = to || 0;
     c.data.inChat = b.chat === true;
     return;
   }
+  if (b.type === "settings") return configure(id, b);
+  if (b.type === "invite" || (b.type === "message" && other != null)) {
+    check(Number.isSafeInteger(other));
+    await guardInteraction(id, other);
+    await permission(id, other, b.type === "invite" ? "invites" : "messages");
+  }
   if (b.type === "social") return interact(id, b, { alert, credit });
-  if (
-    b.type === "gift" ||
-    b.type === "friend" ||
-    (b.type === "message" && other != null)
-  ) {
+  if (b.type === "gift" || b.type === "friend") {
     check(Number.isSafeInteger(other));
     await guardInteraction(id, other);
   }
@@ -557,14 +592,7 @@ async function command(c, b) {
         if (x.data.token === c.data.token) x.disconnect();
       return;
     case "profile":
-      await run(
-        "UPDATE orbita.account SET name=?,city=?,bio=? WHERE id=?",
-        clean(b.name, 24),
-        clean(b.city, 48, 0),
-        clean(b.bio, 300, 0),
-        id,
-      );
-      break;
+      return saveOwner(id, b);
     case "claim":
       await tx(async () => {
         const d = day();
