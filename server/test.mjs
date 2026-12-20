@@ -1091,6 +1091,40 @@ try {
     await splash.reload();
     await splash.locator("main .oc-home").waitFor();
     assert.equal(await notice.count(), 0);
+    await splash.getByText("Чат", { exact: true }).click();
+    const countdown = splash.getByRole("timer");
+    const start = await countdown.innerText();
+    assert.match(start, /^До конца мута 00:0[0-5]:[0-5][0-9]$/);
+    assert.equal(await splash.locator(".talk form").count(), 0);
+    await splash.waitForFunction(
+      (first) => document.querySelector(".mute-countdown")?.innerText < first,
+      start,
+      { timeout: 4000 },
+    );
+    await splash.getByLabel("Переключить чат").click();
+    await splash
+      .locator(".channel-title")
+      .filter({ hasText: "Радиоволна" })
+      .click();
+    await splash.locator(".talk input").waitFor();
+    await splash.getByLabel("Переключить чат").click();
+    await splash
+      .locator(".channel-title")
+      .filter({ hasText: "Орбита" })
+      .click();
+    await countdown.waitFor();
+    const moderator = await connect((await auth(vk)).token);
+    const activeMute = moderator.s.admin.penalties.find(
+      (p) => p.kind === "mute" && p.topic === 0 && p.reason === "Флуд",
+    );
+    await act(moderator, "admin", {
+      action: "revoke",
+      key: activeMute.id,
+      reason: "Проверка",
+    });
+    await splash.locator(".talk input").waitFor();
+    assert.equal(await countdown.count(), 0);
+    moderator.disconnect();
     await splash.close();
     console.log(
       "Launch: retry, maintenance, slow network, VK onboarding and returning user, resume OK",

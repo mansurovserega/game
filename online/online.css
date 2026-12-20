@@ -781,3 +781,16 @@ dialog.directory > article:after {
 .mute-notice article > button {
   background: #7135bd;
 }
+
+.chat-screen .mute-countdown {
+  display: grid;
+  place-items: center;
+  min-height: 56px;
+  padding: 0 10px;
+  color: #ffceac;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  background: linear-gradient(transparent, #ffad710d);
+}

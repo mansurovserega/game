@@ -490,7 +490,29 @@ function ChatMute({
     </>
   );
 }
+function chatMuteTimer(data: State, now: number) {
+  const until = data.restrictions.reduce(
+    (end, p) =>
+      p.kind === "mute" && (p.topic === -1 || p.topic === data.topic)
+        ? Math.max(end, p.expires)
+        : end,
+    0,
+  );
+  if (until <= now) return null;
+  if (until === 8640000000000000) return "Бессрочный мут";
+  const seconds = Math.ceil((until - now) / 1000);
+  const days = Math.floor(seconds / 86400);
+  const time = [
+    Math.floor(seconds / 3600) % 24,
+    Math.floor(seconds / 60) % 60,
+    seconds % 60,
+  ]
+    .map((v) => String(v).padStart(2, "0"))
+    .join(":");
+  return "До конца мута " + (days ? days + " дн. " : "") + time;
+}
 function Chat({
+  muteTimer,
   moderation,
   gift,
   hide,
@@ -502,6 +524,7 @@ function Chat({
   visit,
   enabled = true,
 }: {
+  muteTimer?: string | null;
   moderation?: ChatModeration;
   gift?: (x: number) => void;
   items: Message[];
@@ -625,48 +648,56 @@ function Chat({
           );
         })}
       </div>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (
-            text.trim() &&
-            (await send(
-              text,
-              reply?.id,
-              mention.current &&
-                text.startsWith("@" + users[mention.current.sender].name + " ")
-                ? mention.current.id
-                : undefined,
-            ))
-          )
-            S((current) => (current === text ? "" : current));
-        }}
-      >
-        {reply && (
-          <button
-            type="button"
-            className="reply-tag"
-            aria-label={"Убрать ответ для " + users[reply.sender].name}
-            onClick={() => {
-              setReply(null);
-              input.current?.focus();
-            }}
-          >
-            {shortName(users[reply.sender].name)} ×
+      {muteTimer ? (
+        <output className="mute-countdown" role="timer" aria-live="off">
+          {muteTimer}
+        </output>
+      ) : (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (
+              text.trim() &&
+              (await send(
+                text,
+                reply?.id,
+                mention.current &&
+                  text.startsWith(
+                    "@" + users[mention.current.sender].name + " ",
+                  )
+                  ? mention.current.id
+                  : undefined,
+              ))
+            )
+              S((current) => (current === text ? "" : current));
+          }}
+        >
+          {reply && (
+            <button
+              type="button"
+              className="reply-tag"
+              aria-label={"Убрать ответ для " + users[reply.sender].name}
+              onClick={() => {
+                setReply(null);
+                input.current?.focus();
+              }}
+            >
+              {shortName(users[reply.sender].name)} ×
+            </button>
+          )}
+          <input
+            ref={input}
+            disabled={!enabled}
+            value={text}
+            maxLength={300}
+            placeholder={enabled ? "Сообщение…" : "Чат закрыт на этом этапе"}
+            onChange={(e) => S(e.target.value)}
+          />
+          <button aria-label="Отправить" disabled={!enabled}>
+            <Send size={18} />
           </button>
-        )}
-        <input
-          ref={input}
-          disabled={!enabled}
-          value={text}
-          maxLength={300}
-          placeholder={enabled ? "Сообщение…" : "Чат закрыт на этом этапе"}
-          onChange={(e) => S(e.target.value)}
-        />
-        <button aria-label="Отправить" disabled={!enabled}>
-          <Send size={18} />
-        </button>
-      </form>
+        </form>
+      )}
       <dialog
         className="chat-actions"
         aria-label="Действия с сообщением"
@@ -783,6 +814,7 @@ function Chat({
                           Подарок
                         </button>
                         <button
+                          disabled={!!muteTimer}
                           onClick={() => {
                             mention.current = selected;
                             S((v) =>
@@ -802,6 +834,7 @@ function Chat({
                       </>
                     )}
                     <button
+                      disabled={!!muteTimer}
                       onClick={() => {
                         setReply(selected);
                         close();
@@ -1639,6 +1672,7 @@ function World({
                 go(10);
               }}
               key={data.topic}
+              muteTimer={chatMuteTimer(data, now)}
               me={id}
               moderation={
                 data.admin?.permissions.includes("mute") &&
