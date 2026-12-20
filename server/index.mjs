@@ -95,6 +95,7 @@ const alert = async (id, body) =>
 const rooms = new Map(
   (await all("SELECT body FROM orbita.games")).map((x) => {
     const r = JSON.parse(x.body);
+    for (const m of r.roomChat ?? []) m.id ??= m.stamp;
     return [r.id, r];
   }),
 );
@@ -129,7 +130,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "bottle-compact-1" });
+    res.json({ ok: true, database, release: "bottle-actions-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -578,6 +579,36 @@ async function publicAuthor(topic, messageId) {
   check(!post.is_notice, "Системное сообщение");
   return post.sender;
 }
+async function notifyMention(id, to, body, name) {
+  const mentioned = await one("SELECT name FROM orbita.account WHERE id=?", to);
+  if (
+    to !== id &&
+    typeof body === "string" &&
+    body.startsWith("@" + mentioned.name + " ") &&
+    !(await one(
+      "SELECT 1 FROM orbita.profile_edges WHERE kind='block' AND ((sender=? AND recipient=?) OR (sender=? AND recipient=?))",
+      id,
+      to,
+      to,
+      id,
+    ))
+  )
+    await alert(
+      to,
+      (await one("SELECT name FROM orbita.account WHERE id=?", id)).name +
+        " упоминает вас в чате «" +
+        name +
+        "»",
+    );
+}
+function roomPost(r, key) {
+  const post = r.roomChat?.find((m) => m.id === key);
+  check(
+    Number.isSafeInteger(key) && post && !post.is_notice,
+    "Сообщение уже недоступно",
+  );
+  return post;
+}
 async function command(c, b) {
   const id = c.data.uid,
     r = roomOf(id),
@@ -611,7 +642,11 @@ async function command(c, b) {
     }
     if (b.type === "roomChat")
       check(
-        !limits.some((x) => x.kind === "mute" && x.topic === -1),
+        !limits.some(
+          (x) =>
+            x.kind === "mute" &&
+            (x.topic === -1 || x.topic === -1 - r?.meta.number),
+        ),
         "Отправка сообщений ограничена",
       );
     if (b.type === "message" && other == null)
@@ -788,30 +823,7 @@ async function command(c, b) {
             : await publicAuthor(c.data.topic, b.replyId);
         if (b.mentionId != null) {
           const to = await publicAuthor(c.data.topic, b.mentionId);
-          const mentioned = await one(
-            "SELECT name FROM orbita.account WHERE id=?",
-            to,
-          );
-          if (
-            to !== id &&
-            typeof b.body === "string" &&
-            b.body.startsWith("@" + mentioned.name + " ") &&
-            !(await one(
-              "SELECT 1 FROM orbita.profile_edges WHERE kind='block' AND ((sender=? AND recipient=?) OR (sender=? AND recipient=?))",
-              id,
-              to,
-              to,
-              id,
-            ))
-          )
-            await alert(
-              to,
-              (await one("SELECT name FROM orbita.account WHERE id=?", id))
-                .name +
-                " упоминает вас в чате «" +
-                topics[c.data.topic] +
-                "»",
-            );
+          await notifyMention(id, to, b.body, topics[c.data.topic]);
         }
         if (c.data.topic) {
           await run(
@@ -886,6 +898,53 @@ async function command(c, b) {
         other,
       );
       break;
+    case "roomAction": {
+      check(r?.kind === "bottle" && r.id === b.room);
+      const topic = -1 - r.meta.number;
+      const name = "Бутылочка №" + r.meta.number;
+      if (b.action === "report") {
+        const post = roomPost(r, b.messageId);
+        check(
+          post.sender !== id &&
+            ["Флуд", "Неадекватное поведение", "Реклама", "Интим"].includes(
+              b.reason,
+            ),
+        );
+        await reportCase(
+          id,
+          { topic, messageId: post.id, reason: b.reason },
+          post.sender,
+          now,
+        );
+        break;
+      }
+      check(b.action === "hide" || b.action === "mute");
+      if (b.action === "mute")
+        check(
+          !r.practice &&
+            r.players.includes(b.target) &&
+            !r.left.includes(b.target),
+        );
+      await manage(
+        id,
+        {
+          action: b.action,
+          topic,
+          target: b.target,
+          reason: b.reason,
+          minutes: b.minutes,
+          messageId: b.messageId,
+        },
+        {
+          alert,
+          room: r,
+          topics: { [topic]: name },
+          publicMessage: () => roomPost(r, b.messageId),
+        },
+      );
+      if (!r.practice) await save(r);
+      break;
+    }
     case "roomChat": {
       check(
         r?.kind === "bottle" &&
@@ -894,7 +953,22 @@ async function command(c, b) {
           !r.left.includes(id),
         "Чат доступен участникам стола",
       );
-      const line = { sender: id, body: clean(b.body, 180), stamp: now };
+      const body = clean(b.body, 180);
+      const reply_to = b.replyId == null ? null : roomPost(r, b.replyId).sender;
+      if (b.mentionId != null)
+        await notifyMention(
+          id,
+          roomPost(r, b.mentionId).sender,
+          body,
+          "Бутылочка №" + r.meta.number,
+        );
+      const line = {
+        id: Math.max(now, (r.roomChat?.at(-1)?.id ?? 0) + 1),
+        sender: id,
+        body,
+        stamp: now,
+        reply_to,
+      };
       r.roomChat = [...(r.roomChat ?? []), line].slice(-4);
       if (!r.practice) await save(r);
       break;

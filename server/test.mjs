@@ -747,6 +747,69 @@ try {
     });
     await wait(() => !writer.s.restrictions.length);
   }
+
+  {
+    const chief = await connect((await auth(vk)).token),
+      candidate = await connect(tokens[6]),
+      writer = await connect(tokens[7]);
+    await act(chief, "join", { kind: "bottle" });
+    await wait(() => chief.s.room?.kind === "bottle");
+    const tableId = chief.s.room.id;
+    for (const player of [candidate, writer])
+      await act(player, "join", { kind: "bottle", room: tableId });
+    await act(writer, "roomChat", { room: tableId, body: "Проверка стола" });
+    await wait(() => chief.s.room.roomChat.length > 0);
+    const tablePost = chief.s.room.roomChat.at(-1);
+    const roomAction = { room: tableId, messageId: tablePost.id };
+    assert(
+      (
+        await candidate.emitWithAck("command", {
+          type: "roomAction",
+          action: "hide",
+          ...roomAction,
+        })
+      ).error,
+    );
+    await act(candidate, "roomAction", {
+      ...roomAction,
+      action: "report",
+      reason: "Флуд",
+    });
+    await wait(() =>
+      chief.s.admin.queue.some((x) => x.message_id === tablePost.id),
+    );
+    await act(chief, "roomAction", { ...roomAction, action: "hide" });
+    await wait(
+      () => !writer.s.room.roomChat.some((m) => m.id === tablePost.id),
+    );
+    await act(chief, "roomAction", {
+      room: tableId,
+      action: "mute",
+      target: writer.s.me.id,
+      minutes: 5,
+      reason: "Флуд",
+    });
+    await wait(() => writer.s.restrictions.length > 0);
+    assert.equal(writer.s.restrictions[0].topic, -1 - chief.s.room.meta.number);
+    assert(
+      (
+        await writer.emitWithAck("command", {
+          type: "roomChat",
+          room: tableId,
+          body: "Мут",
+        })
+      ).error,
+    );
+    await act(writer, "topic", { topic: 7 });
+    await act(writer, "message", { topic: 7, body: "Другой чат" });
+    await act(chief, "admin", {
+      action: "revoke",
+      key: writer.s.restrictions[0].id,
+      reason: "Проверка",
+    });
+    for (const player of [candidate, writer, chief]) await act(player, "leave");
+    for (const player of [candidate, writer, chief]) player.disconnect();
+  }
   console.log("Role changes and access checks OK");
   console.log("Permanent sequential account IDs OK");
   console.log(
@@ -1006,6 +1069,30 @@ try {
       if (game === "Бутылочка") {
         await splash.setViewportSize({ width: 390, height: 844 });
         await splash.screenshot({ path: ".test-bottle-ten.png" });
+        const composer = table.getByLabel("Сообщение в комнату");
+        await composer.focus();
+        const board = table.locator(".bt-board");
+        const before = await board.boundingBox();
+        const field = await composer.boundingBox();
+        await splash.setViewportSize({ width: 390, height: 530 });
+        await splash.waitForFunction(
+          () =>
+            document.querySelector(".bt-chat input").getBoundingClientRect()
+              .bottom <= innerHeight,
+        );
+        assert.deepEqual(await board.boundingBox(), before);
+        assert.equal(
+          Math.round(field.y - (await composer.boundingBox()).y),
+          314,
+        );
+        await splash.setViewportSize({ width: 390, height: 844 });
+        await composer.blur();
+        await composer.fill("Сообщение за столом");
+        await composer.press("Enter");
+        await table.locator(".chat-line").click();
+        await table.getByText("Удалить сообщение", { exact: true }).click();
+        await table.getByText("Да", { exact: true }).click();
+        await table.locator(".chat-line").waitFor({ state: "detached" });
         await splash.setViewportSize({ width: 320, height: 568 });
         await splash.screenshot({ path: ".test-bottle-small.png" });
         await splash.setViewportSize({ width: 375, height: 812 });
@@ -1454,7 +1541,27 @@ try {
     );
     await chat.getByLabel("Сообщение в комнату").fill("Привет за столом");
     await chat.getByLabel("Отправить в комнату").click();
-    await pages[1].getByText("Привет за столом", { exact: false }).waitFor();
+    await pages[1]
+      .locator(".bt-chat .chat-line")
+      .filter({ hasText: "Привет за столом" })
+      .click();
+    const roomMenu = pages[1].locator(".bt-chat .chat-actions");
+    for (const text of [
+      "Скопировать",
+      "Профиль",
+      "Пожаловаться",
+      "Подарок",
+      "Упомянуть",
+      "Ответить",
+    ])
+      await roomMenu.getByText(text, { exact: true }).waitFor();
+    await roomMenu.getByText("Ответить").click();
+    await pages[1].getByLabel("Сообщение в комнату").fill("Ответ за столом");
+    await pages[1].getByLabel("Отправить в комнату").click();
+    await chat
+      .locator(".bt-chat strong")
+      .filter({ hasText: "Ответ за столом" })
+      .waitFor();
     await Promise.all(
       pages.map((p) => p.locator(".bt-decision").waitFor({ timeout: 16000 })),
     );
@@ -1469,7 +1576,7 @@ try {
       second = pages[pair.lastIndexOf(1)];
     assert(
       (await first.locator(".bt-decision button").first().boundingBox())
-        .height < 35,
+        .height === 24,
     );
     await first.screenshot({ path: ".test-bottle-pair.png" });
     await first.getByText("Поцеловать", { exact: true }).click();

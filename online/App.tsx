@@ -72,7 +72,7 @@ export type Seat = Pick<User, "name" | "gender" | "color" | "photo"> & {
 };
 export type Room = {
   kiss?: (boolean | null)[];
-  roomChat?: { sender: number; body: string; stamp: number }[];
+  roomChat?: Message[];
   bots?: Record<number, Seat>;
   humanGender?: string;
   meta: Meta;
@@ -521,6 +521,7 @@ function chatMuteTimer(data: State, now: number, topic = data.topic) {
   return "До конца мута " + (days ? days + " дн. " : "") + time;
 }
 function Chat({
+  inRoom = false,
   muteTimer,
   moderation,
   gift,
@@ -533,6 +534,7 @@ function Chat({
   visit,
   enabled = true,
 }: {
+  inRoom?: boolean;
   muteTimer?: string | null;
   moderation?: ChatModeration;
   gift?: (x: number) => void;
@@ -597,10 +599,22 @@ function Chat({
   useEffect(() => {
     if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
   }, [items.length, items.at(-1)?.stamp]);
+  useEffect(() => {
+    if (inRoom) {
+      if (reply && !items.some((m) => m.id === reply.id)) setReply(null);
+      if (mention.current && !items.some((m) => m.id === mention.current?.id))
+        mention.current = null;
+    }
+  }, [items, reply, inRoom]);
   return (
-    <section className="talk">
-      <div ref={ref}>
-        {!items.length && <p>Здесь пока нет сообщений</p>}
+    <section className={inRoom ? "bt-chat" : "talk"}>
+      <div ref={ref} role={inRoom ? "log" : undefined}>
+        {!items.length &&
+          (inRoom ? (
+            <small>Чат комнаты</small>
+          ) : (
+            <p>Здесь пока нет сообщений</p>
+          ))}
         {items.map((m) => {
           if (m.is_notice)
             return (
@@ -657,7 +671,9 @@ function Chat({
           );
         })}
       </div>
-      {muteTimer ? (
+      {inRoom && !enabled ? (
+        <small>Режим наблюдения</small>
+      ) : muteTimer ? (
         <output className="mute-countdown" role="timer" aria-live="off">
           {muteTimer}
         </output>
@@ -698,11 +714,21 @@ function Chat({
             ref={input}
             disabled={!enabled}
             value={text}
-            maxLength={300}
-            placeholder={enabled ? "Сообщение…" : "Чат закрыт на этом этапе"}
+            aria-label={inRoom ? "Сообщение в комнату" : undefined}
+            maxLength={inRoom ? 180 : 300}
+            placeholder={
+              inRoom
+                ? "Написать в комнату…"
+                : enabled
+                  ? "Сообщение…"
+                  : "Чат закрыт на этом этапе"
+            }
             onChange={(e) => S(e.target.value)}
           />
-          <button aria-label="Отправить" disabled={!enabled}>
+          <button
+            aria-label={inRoom ? "Отправить в комнату" : "Отправить"}
+            disabled={!enabled}
+          >
             <Send size={18} />
           </button>
         </form>
@@ -823,7 +849,7 @@ function Chat({
                           Подарок
                         </button>
                         <button
-                          disabled={!!muteTimer}
+                          disabled={!enabled || !!muteTimer}
                           onClick={() => {
                             mention.current = selected;
                             S((v) =>
@@ -832,7 +858,7 @@ function Chat({
                                 users[selected.sender].name +
                                 " " +
                                 v
-                              ).slice(0, 300),
+                              ).slice(0, inRoom ? 180 : 300),
                             );
                             close();
                             input.current?.focus();
@@ -843,7 +869,7 @@ function Chat({
                       </>
                     )}
                     <button
-                      disabled={!!muteTimer}
+                      disabled={!enabled || !!muteTimer}
                       onClick={() => {
                         setReply(selected);
                         close();
@@ -890,11 +916,15 @@ function Chat({
 }
 function Table({
   room: r,
+  visit,
+  gift,
   data,
   cmd,
   now,
 }: {
   room: Room;
+  visit: (id: number) => void;
+  gift: (id: number) => void;
   data: State;
   cmd: Cmd;
   now: number;
@@ -920,14 +950,52 @@ function Table({
   const play = (value: unknown) => cmd("play", { nonce: r.nonce, value });
   const mine = r.pair.includes(id);
   const [tab, setTab] = useState("");
-  if (r.kind === "bottle")
+  if (r.kind === "bottle") {
+    const topic = -1 - r.meta.number;
+    const action: Cmd = (_, payload) =>
+      cmd("roomAction", { ...payload, room: r.id });
+    const admin = data.admin;
     return (
       <BottleTable
         {...{ data, cmd, now, users, face }}
         room={r}
-        muted={chatMuteTimer(data, now, -1)}
+        chat={
+          <Chat
+            inRoom
+            me={id}
+            users={data.users}
+            visit={visit}
+            gift={gift}
+            items={r.roomChat ?? []}
+            enabled={!r.watching}
+            muteTimer={chatMuteTimer(data, now, topic)}
+            send={(body, replyId, mentionId) =>
+              cmd("roomChat", { room: r.id, body, replyId, mentionId })
+            }
+            report={(messageId, reason) =>
+              action("report", { action: "report", messageId, reason })
+            }
+            hide={
+              admin?.permissions.includes("hide")
+                ? (messageId) => action("admin", { action: "hide", messageId })
+                : undefined
+            }
+            moderation={
+              admin?.permissions.includes("mute") &&
+              (admin.level >= 2 || admin.scope === -1)
+                ? {
+                    admin,
+                    topic,
+                    name: "Бутылочка №" + r.meta.number,
+                    cmd: action,
+                  }
+                : undefined
+            }
+          />
+        }
       />
     );
+  }
   const labels: Record<string, React.ReactNode> = {
     wait: "Ожидание игроков",
     select: "Выберите симпатии",
@@ -1252,7 +1320,9 @@ function MuteNotice({ data, cmd }: { data: State; cmd: Cmd }) {
         <p>
           {mute.topic === -1
             ? "Все чаты"
-            : "Чат «" + data.topics[mute.topic] + "»"}
+            : mute.topic < -1
+              ? "Бутылочка №" + (-1 - mute.topic)
+              : "Чат «" + data.topics[mute.topic] + "»"}
         </p>
         <p>Причина — {mute.reason}</p>
         <button onClick={() => cmd("muteSeen", { key: mute.id })}>
@@ -1306,9 +1376,26 @@ function World({
     const viewport = window.visualViewport;
     if (!viewport) return;
     const style = document.getElementById("root")!.style;
+    let fullHeight = viewport.height,
+      width = viewport.width;
     const fit = () => {
       if (viewport.scale !== 1) return;
-      style.setProperty("--app-height", viewport.height + "px");
+      const table = !!document.querySelector(".bt-room");
+      if (
+        !table ||
+        Math.abs(width - viewport.width) > 20 ||
+        viewport.height >= fullHeight ||
+        (!document.activeElement?.matches(".bt-chat input") &&
+          viewport.height >= fullHeight - 60)
+      ) {
+        width = viewport.width;
+        fullHeight = viewport.height;
+      }
+      style.setProperty(
+        "--bt-lift",
+        Math.max(0, fullHeight - viewport.height) + "px",
+      );
+      style.setProperty("--app-height", fullHeight + "px");
       style.setProperty("--app-top", viewport.offsetTop + "px");
     };
     fit();
@@ -1319,8 +1406,9 @@ function World({
       viewport.removeEventListener("scroll", fit);
       style.removeProperty("--app-height");
       style.removeProperty("--app-top");
+      style.removeProperty("--bt-lift");
     };
-  }, []);
+  }, [room?.kind === "bottle" && page === 1]);
   const go = (p: number) => {
     P(p);
     document.querySelector("#root > main")?.scrollTo(0, 0);
@@ -1602,7 +1690,21 @@ function World({
           </div>
         ) : page === 1 ? (
           room ? (
-            <Table key={room.id} room={room} data={data} cmd={cmd} now={now} />
+            <Table
+              visit={(x) => {
+                W(x);
+                go(x === id ? 3 : 8);
+              }}
+              gift={(x) => {
+                W(x);
+                go(10);
+              }}
+              key={room.id}
+              room={room}
+              data={data}
+              cmd={cmd}
+              now={now}
+            />
           ) : hall ? (
             <Lobby
               kind={hall}

@@ -204,7 +204,7 @@ export async function reportCase(id, b, author, now) {
 export async function manage(
   id,
   b,
-  { alert, publicMessage, topics },
+  { alert, publicMessage, topics, room },
   punished = false,
 ) {
   const now = Date.now(),
@@ -417,6 +417,10 @@ export async function manage(
         await ticket("task", target);
         break;
       case "hide":
+        if (room) {
+          room.roomChat = room.roomChat.filter((m) => m.id !== b.messageId);
+          break;
+        }
         await run(
           "INSERT INTO orbita.hidden_posts(topic,message_id,stamp) VALUES(?,?,?) ON CONFLICT DO NOTHING",
           b.topic,
@@ -610,7 +614,7 @@ export async function manage(
           reason,
           now,
         );
-        if (action === "mute" && topic >= 0) {
+        if (action === "mute" && (topic >= 0 || room)) {
           const { name } = await one(
             "SELECT name FROM orbita.account WHERE id=?",
             target,
@@ -624,7 +628,12 @@ export async function manage(
             " по причине «" +
             reason +
             "»";
-          if (topic === 0)
+          if (room)
+            room.roomChat = [
+              ...(room.roomChat ?? []),
+              { id: now, sender: target, body, stamp: now, is_notice: 1 },
+            ].slice(-4);
+          else if (topic === 0)
             await run(
               "INSERT INTO orbita.messages(sender,body,stamp,is_notice) VALUES(?,?,?,1)",
               target,

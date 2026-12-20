@@ -255,12 +255,13 @@
 }
 .bt-decision {
   position: absolute;
-  inset: 0;
-  margin: auto;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   width: clamp(74px, 22%, 96px);
-  height: max-content;
-  display: grid;
-  gap: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
   text-align: center;
   z-index: 7;
   font-size: clamp(10px, 2.8cqw, 12px);
@@ -268,8 +269,13 @@
 }
 .bt-decision button {
   font: inherit;
-  min-height: 29px;
-  padding: 2px;
+  flex: none;
+  height: 24px;
+  min-height: 0;
+  max-height: 24px;
+  line-height: 1;
+  padding: 0 2px;
+  appearance: none;
   border-radius: 11px;
   background: #341942;
   border: 1px solid #d7aeff66;
@@ -320,31 +326,41 @@
   margin: auto;
   color: #bdacd4;
 }
-.bt-chat [role="log"] > div {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.bt-chat [role="log"] {
+  overflow-y: auto;
+  justify-content: normal;
+}
+.bt-chat [role="log"] > div:first-child {
+  margin-top: auto;
+}
+.bt-chat button.chat-line,
+.bt-chat .mute-announcement {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px;
-  min-height: 0;
-  max-height: 100%;
+  align-items: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
+  background: none;
+  padding: 0;
+  width: 100%;
+  font-weight: 400;
   font-size: 13px;
   line-height: 20px;
-}
-.bt-chat [role="log"] span {
-  max-height: 100%;
-  overflow: auto;
-  overscroll-behavior: contain;
-  white-space: pre-wrap;
+  transform: none;
 }
 .bt-chat [role="log"] time {
   color: #ad9eba;
   font-size: 11px;
 }
-.bt-chat b {
+.bt-chat .message-text b {
   color: #e2b5ff;
-  margin-right: 5px;
 }
 .bt-chat form {
+  position: relative;
+  z-index: 10;
+  transform: translateY(calc(-1 * var(--bt-lift, 0px)));
   margin-top: 6px;
   border-radius: 24px;
   background: #281c3b;
@@ -358,7 +374,16 @@
   font-size: 16px;
   padding: 11px 13px;
 }
-.bt-chat form button {
+.bt-chat form .reply-tag {
+  width: auto;
+  max-width: 35%;
+  overflow: hidden;
+  padding: 0 6px;
+  color: #edd8ff;
+  background: #513677;
+  font-size: 13px;
+}
+.bt-chat form button:not(.reply-tag) {
   background: none;
 }
 .bt-chat output {
@@ -401,20 +426,4 @@
 }
 .bt-scene:has(.paired) .bt-seat:not(.paired) {
   filter: blur(1px);
-}
-.bt-room:has(.bt-chat input:focus) {
-  min-height: 0;
-}
-@container (max-height:395px) {
-  .bt-chat [role="log"] {
-    height: 50px;
-    overflow-y: auto;
-    justify-content: normal;
-  }
-  .bt-chat [role="log"] > div {
-    flex-shrink: 0;
-  }
-  .bt-room {
-    min-height: 340px;
-  }
 }

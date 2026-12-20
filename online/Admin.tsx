@@ -182,7 +182,9 @@ const games = ["Бутылочка", "Стрелы", "Мафия"];
 function area(p: Penalty, data: State) {
   return p.kind === "game"
     ? games.filter((_, i) => p.topic & (1 << i)).join(", ")
-    : data.topics[p.topic] || "Все разделы";
+    : p.topic < -1
+      ? "Бутылочка №" + (-1 - p.topic)
+      : data.topics[p.topic] || "Все разделы";
 }
 const durations = [5, 15, 30, 60, 180, 720, 1440, 10080, 43200];
 const format = (stamp: number) =>
@@ -595,11 +597,13 @@ export function Panel({
               </small>
               {link(selected.target)}
               <h3>
-                {data.topics[selected.topic]
-                  ? "Чат «" + data.topics[selected.topic] + "»"
-                  : selected.kind === "report"
-                    ? "Профиль"
-                    : "Содержание"}
+                {selected.topic < -1
+                  ? "Бутылочка №" + (-1 - selected.topic)
+                  : data.topics[selected.topic]
+                    ? "Чат «" + data.topics[selected.topic] + "»"
+                    : selected.kind === "report"
+                      ? "Профиль"
+                      : "Содержание"}
               </h3>
               <p>{selected.body}</p>
               {!selected.closed && (

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, EllipsisVertical, Send, X, Crown } from "lucide-react";
+import { ArrowLeft, EllipsisVertical, X, Crown } from "lucide-react";
 import lips from "@lobehub/fluent-emoji-3d/assets/1f48b.webp";
 import type { Room, Seat, Cmd, State } from "./App";
 import { Tools } from "./Lobby";
@@ -12,67 +12,8 @@ type Props = {
   now: number;
   cmd: Cmd;
   face: (seat: Seat, n: number) => ReactNode;
-  muted: string | null;
+  chat: ReactNode;
 };
-const time = new Intl.DateTimeFormat("ru", {
-  hour: "2-digit",
-  minute: "2-digit",
-});
-function RoomChat({ room: r, data, cmd, muted }: Props) {
-  const [text, set] = useState("");
-  const [busy, send] = useState(false);
-  const lines = r.roomChat ?? [];
-  return (
-    <section className="bt-chat" aria-label="Чат комнаты">
-      <div role="log" aria-label="Последние сообщения">
-        {!lines.length && <small>Чат комнаты</small>}
-        {lines.map((line, i) => {
-          const user = data.users[line.sender];
-          return (
-            <div key={line.stamp + "-" + i}>
-              <span>
-                <b style={{ color: user?.color }}>{user?.name ?? "Игрок"}</b>{" "}
-                {line.body}
-              </span>
-              <time>{time.format(line.stamp)}</time>
-            </div>
-          );
-        })}
-      </div>
-      {r.watching ? (
-        <small>Режим наблюдения</small>
-      ) : muted ? (
-        <output role="timer">{muted}</output>
-      ) : (
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (!text.trim() || busy) return;
-            const body = text;
-            send(true);
-            if (await cmd("roomChat", { room: r.id, body }))
-              set((old) => (old === body ? "" : old));
-            send(false);
-          }}
-        >
-          <input
-            aria-label="Сообщение в комнату"
-            placeholder="Написать в комнату…"
-            maxLength={180}
-            value={text}
-            onChange={(e) => set(e.target.value)}
-          />
-          <button
-            aria-label="Отправить в комнату"
-            disabled={busy || !text.trim()}
-          >
-            <Send size={20} />
-          </button>
-        </form>
-      )}
-    </section>
-  );
-}
 export function BottleTable(props: Props) {
   const { room: r, users, data, now, cmd, face } = props;
   const [tab, setTab] = useState("");
@@ -205,7 +146,7 @@ export function BottleTable(props: Props) {
           {mutual && <img className="bt-kiss" src={lips} alt="Поцелуй" />}
         </div>
       </div>
-      <RoomChat {...props} />
+      {props.chat}
       <dialog
         className="bt-menu"
         ref={menu}
