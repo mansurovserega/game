@@ -322,18 +322,19 @@ export async function manage(
     }
     allow(
       Number.isSafeInteger(target) &&
-        target !== id &&
         (await one("SELECT id FROM orbita.account WHERE id=?", target)),
     );
     const t = roles.get(target);
-    allow(
-      !t?.is_founder &&
-        (!t ||
-          t.level < s.level ||
-          (s.is_founder &&
-            t.level === 4 &&
-            ["role", "suspend"].includes(action))),
-    );
+    if (action !== "hide")
+      allow(
+        target !== id &&
+          !t?.is_founder &&
+          (!t ||
+            t.level < s.level ||
+            (s.is_founder &&
+              t.level === 4 &&
+              ["role", "suspend"].includes(action))),
+      );
     switch (action) {
       case "role":
         allow(

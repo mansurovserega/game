@@ -477,6 +477,7 @@ try {
         })
       ).error,
     );
+  await denied("hide", { topic: 4, messageId });
   await denied("ban", { minutes: 5 });
   await denied("mute", { topic: 1, minutes: 10081 });
   await act(founder, "admin", { ...appoint, level: 3, topic: undefined });
@@ -532,6 +533,17 @@ try {
     reason: "Проверка",
   });
   await wait(() => !writer.s.feed.length);
+  await act(founder, "topic", { topic: 4 });
+  await act(founder, "message", { topic: 4, body: "Сообщение главы" });
+  await wait(() => writer.s.feed.length === 1);
+  await act(candidate, "admin", {
+    action: "hide",
+    topic: 4,
+    messageId: writer.s.feed[0].id,
+    reason: "Проверка удаления",
+  });
+  await wait(() => !writer.s.feed.length);
+  await act(founder, "topic", { topic: 0 });
   await act(restored, "topic", { topic: 0 });
 
   await act(founder, "admin", { ...appoint, level: 2 });
@@ -1006,6 +1018,15 @@ try {
     await punishment.getByLabel("Причина мута").fill("Флуд");
     await punishment.getByText("Выдать мут").click();
     await punishment.waitFor({ state: "hidden" });
+    await splash.locator(".talk input").fill("Удаляю своё сообщение");
+    await splash.locator(".talk input").press("Enter");
+    const ownPost = splash
+      .locator(".chat-line")
+      .filter({ hasText: "Удаляю своё сообщение" });
+    await ownPost.click();
+    splash.once("dialog", (dialog) => dialog.accept("Проверка"));
+    await punishment.getByText("Удалить сообщение", { exact: true }).click();
+    await ownPost.waitFor({ state: "detached" });
     await splash.close();
     console.log(
       "Launch: retry, maintenance, slow network, VK onboarding and returning user, resume OK",
@@ -1115,6 +1136,7 @@ try {
     await recipient.locator(".talk input").press("Enter");
     await chat.getByText("Игрок 12: Для всех").waitFor();
     await original.click();
+    assert.equal(await menu.getByText("Удалить сообщение").count(), 0);
     assert.equal(await menu.getByText("Наказать").count(), 0);
     await menu.getByText("Пожаловаться").click();
     for (const reason of ["Флуд", "Неадекватное поведение", "Реклама", "Интим"])

@@ -783,21 +783,23 @@ function Chat({
                     {moderation && selected.sender !== me && (
                       <button onClick={() => setStage("mute")}>Наказать</button>
                     )}
-                    <button
-                      hidden={!hide || selected.sender === me}
-                      style={
-                        !hide || selected.sender === me
-                          ? { display: "none" }
-                          : undefined
-                      }
-                      onClick={async () => {
-                        const reason = prompt("Причина удаления сообщения");
-                        if (reason && (await hide?.(selected.id, reason)))
-                          close();
-                      }}
-                    >
-                      Удалить сообщение
-                    </button>
+                    {hide && (
+                      <button
+                        onClick={async () => {
+                          const reason = prompt(
+                            "Причина удаления сообщения",
+                          )?.trim();
+                          if (
+                            reason &&
+                            (await hide(selected.id, reason)) &&
+                            flow.current === actionFlow
+                          )
+                            close();
+                        }}
+                      >
+                        Удалить сообщение
+                      </button>
+                    )}
                     <button
                       className="report-action"
                       disabled={selected.sender === me}
