@@ -4,7 +4,7 @@ import { Lobby, Tools, type Meta } from "./Lobby";
 import { BottleTable } from "./BottleTable";
 import { Connections } from "./Art";
 import type { Startup } from "./launch";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { io, type Socket } from "socket.io-client";
 import bridge from "@vkontakte/vk-bridge";
@@ -704,7 +704,7 @@ function Chat({
               aria-label={"Убрать ответ для " + users[reply.sender].name}
               onClick={() => {
                 setReply(null);
-                input.current?.focus();
+                input.current?.focus({ preventScroll: inRoom });
               }}
             >
               {shortName(users[reply.sender].name)} ×
@@ -712,6 +712,21 @@ function Chat({
           )}
           <input
             ref={input}
+            onFocus={
+              inRoom
+                ? (e) => {
+                    // Prevent iOS from centering the focused input before the keyboard settles.
+                    const field = e.currentTarget;
+                    if (!CSS.supports("-webkit-touch-callout", "none")) return;
+                    field.style.opacity = "0";
+                    requestAnimationFrame(() =>
+                      requestAnimationFrame(() =>
+                        field.style.removeProperty("opacity"),
+                      ),
+                    );
+                  }
+                : undefined
+            }
             disabled={!enabled}
             value={text}
             aria-label={inRoom ? "Сообщение в комнату" : undefined}
@@ -726,6 +741,10 @@ function Chat({
             onChange={(e) => S(e.target.value)}
           />
           <button
+            onPointerDown={(e) => {
+              if (inRoom && document.activeElement === input.current)
+                e.preventDefault();
+            }}
             aria-label={inRoom ? "Отправить в комнату" : "Отправить"}
             disabled={!enabled}
           >
@@ -861,7 +880,7 @@ function Chat({
                               ).slice(0, inRoom ? 180 : 300),
                             );
                             close();
-                            input.current?.focus();
+                            input.current?.focus({ preventScroll: inRoom });
                           }}
                         >
                           Упомянуть
@@ -873,7 +892,7 @@ function Chat({
                       onClick={() => {
                         setReply(selected);
                         close();
-                        input.current?.focus();
+                        input.current?.focus({ preventScroll: inRoom });
                       }}
                     >
                       Ответить
@@ -1372,43 +1391,51 @@ function World({
     claimed = me.day === d,
     i = claimed ? me.streak - 1 : me.day === d - 1 ? me.streak % 7 : 0;
   const unread = messages.filter((x) => x.recipient === id && !x.seen);
-  useEffect(() => {
+  const bottleOpen = room?.kind === "bottle" && page === 1;
+  useLayoutEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
-    const style = document.getElementById("root")!.style;
-    let fullHeight = viewport.height,
-      width = viewport.width;
+    const root = document.getElementById("root")!;
+    const style = root.style;
+    let height = viewport.height,
+      width = viewport.width,
+      frame = 0;
     const fit = () => {
       if (viewport.scale !== 1) return;
-      const table = !!document.querySelector(".bt-room");
-      if (
-        !table ||
-        Math.abs(width - viewport.width) > 20 ||
-        viewport.height >= fullHeight ||
-        (!document.activeElement?.matches(".bt-chat input") &&
-          viewport.height >= fullHeight - 60)
-      ) {
+      if (!bottleOpen) {
+        style.setProperty("--app-height", viewport.height + "px");
+        style.setProperty("--app-top", viewport.offsetTop + "px");
+        return;
+      }
+      // The keyboard pans and resizes the visual viewport in separate events.
+      // Keep the room in layout coordinates and move only its composer.
+      if (Math.abs(viewport.width - width) > 1) {
         width = viewport.width;
-        fullHeight = viewport.height;
+        height = viewport.height;
+        style.setProperty("--app-height", height + "px");
       }
       style.setProperty(
         "--bt-lift",
-        Math.max(0, fullHeight - viewport.height) + "px",
+        Math.max(0, height - viewport.height) + "px",
       );
-      style.setProperty("--app-height", fullHeight + "px");
-      style.setProperty("--app-top", viewport.offsetTop + "px");
     };
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    };
+    if (bottleOpen) style.setProperty("--app-height", height + "px");
     fit();
-    viewport.addEventListener("resize", fit);
-    viewport.addEventListener("scroll", fit);
+    viewport.addEventListener("resize", schedule);
+    if (!bottleOpen) viewport.addEventListener("scroll", schedule);
     return () => {
-      viewport.removeEventListener("resize", fit);
-      viewport.removeEventListener("scroll", fit);
+      cancelAnimationFrame(frame);
+      viewport.removeEventListener("resize", schedule);
+      viewport.removeEventListener("scroll", schedule);
       style.removeProperty("--app-height");
       style.removeProperty("--app-top");
       style.removeProperty("--bt-lift");
     };
-  }, [room?.kind === "bottle" && page === 1]);
+  }, [bottleOpen]);
   const go = (p: number) => {
     P(p);
     document.querySelector("#root > main")?.scrollTo(0, 0);

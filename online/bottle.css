@@ -2,6 +2,8 @@
   padding: 0;
   display: block;
   container-type: size;
+  overflow: clip;
+  overflow-anchor: none;
 }
 .bt-room,
 .bt-chat {
@@ -12,7 +14,7 @@
 }
 .bt-room {
   height: 100%;
-  min-height: 395px;
+  min-height: 0;
   display: grid;
   grid-template-rows: 56px minmax(0, 1fr) auto;
   isolation: isolate;
@@ -360,7 +362,7 @@
 .bt-chat form {
   position: relative;
   z-index: 10;
-  transform: translateY(calc(-1 * var(--bt-lift, 0px)));
+  transform: translate3d(0, calc(-1 * var(--bt-lift, 0px)), 0);
   margin-top: 6px;
   border-radius: 24px;
   background: #281c3b;

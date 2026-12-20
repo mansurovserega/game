@@ -1074,6 +1074,26 @@ try {
         const board = table.locator(".bt-board");
         const before = await board.boundingBox();
         const field = await composer.boundingBox();
+        const header = splash.locator(".oc-head");
+        const headerBefore = await header.boundingBox();
+        const pan = async (offset) =>
+          splash.evaluate(async (y) => {
+            const viewport = window.visualViewport;
+            if (y)
+              Object.defineProperty(viewport, "offsetTop", {
+                configurable: true,
+                value: y,
+              });
+            else delete viewport.offsetTop;
+            viewport.dispatchEvent(new Event("scroll"));
+            viewport.dispatchEvent(new Event("resize"));
+            await new Promise((done) =>
+              requestAnimationFrame(() => requestAnimationFrame(done)),
+            );
+          }, offset);
+        await pan(80);
+        assert.deepEqual(await board.boundingBox(), before);
+        assert.deepEqual(await header.boundingBox(), headerBefore);
         await splash.setViewportSize({ width: 390, height: 530 });
         await splash.waitForFunction(
           () =>
@@ -1085,8 +1105,14 @@ try {
           Math.round(field.y - (await composer.boundingBox()).y),
           314,
         );
-        await splash.setViewportSize({ width: 390, height: 844 });
         await composer.blur();
+        await splash.setViewportSize({ width: 390, height: 806 });
+        await pan(32);
+        assert.deepEqual(await board.boundingBox(), before);
+        assert.deepEqual(await header.boundingBox(), headerBefore);
+        await splash.setViewportSize({ width: 390, height: 844 });
+        await pan(0);
+        assert.deepEqual(await composer.boundingBox(), field);
         await composer.fill("Сообщение за столом");
         await composer.press("Enter");
         await table.locator(".chat-line").click();
