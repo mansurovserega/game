@@ -409,7 +409,88 @@ function ChannelBar({
     </>
   );
 }
+
+type ChatModeration = { admin: Admin; topic: number; name: string; cmd: Cmd };
+function ChatMute({
+  moderation,
+  target,
+  back,
+  close,
+}: {
+  moderation: ChatModeration;
+  target: number;
+  back: () => void;
+  close: () => void;
+}) {
+  const { admin, topic, name, cmd } = moderation;
+  const [minutes, choose] = useState<number | null>(null);
+  const [reason, describe] = useState("");
+  const [pending, busy] = useState(false);
+  const max = [0, 1440, 10080, 43200, 43200][admin.level];
+  const options: [number, string][] = [
+    [5, "5 мин"],
+    [15, "15 мин"],
+    [30, "30 мин"],
+    [60, "1 ч"],
+    [180, "3 ч"],
+    [300, "5 ч"],
+    [1440, "1 д"],
+    [4320, "3 д"],
+    [10080, "7 д · 1 нед"],
+    [43200, "1 мес"],
+  ];
+  if (admin.permissions.includes("permanent")) options.push([0, "Бессрочно"]);
+  return (
+    <>
+      <b>Мут в чате «{name}»</b>
+      <div className="mute-times" role="group" aria-label="Срок мута">
+        {options
+          .filter(([value]) => value <= max)
+          .map(([value, label]) => (
+            <button
+              key={value}
+              disabled={pending}
+              aria-pressed={minutes === value}
+              onClick={() => choose(value)}
+            >
+              {label}
+            </button>
+          ))}
+      </div>
+      <textarea
+        aria-label="Причина мута"
+        placeholder="Причина мута"
+        maxLength={300}
+        value={reason}
+        onChange={(e) => describe(e.target.value)}
+      />
+      <button
+        disabled={pending || minutes === null || !reason.trim()}
+        onClick={async () => {
+          busy(true);
+          if (
+            await cmd("admin", {
+              action: "mute",
+              target,
+              topic,
+              minutes,
+              reason: reason.trim(),
+            })
+          )
+            close();
+          else busy(false);
+        }}
+      >
+        Выдать мут
+      </button>
+      <button className="menu-back" disabled={pending} onClick={back}>
+        Назад
+      </button>
+    </>
+  );
+}
 function Chat({
+  moderation,
   gift,
   hide,
   me,
@@ -420,6 +501,7 @@ function Chat({
   visit,
   enabled = true,
 }: {
+  moderation?: ChatModeration;
   gift?: (x: number) => void;
   items: Message[];
   me?: number;
@@ -459,9 +541,10 @@ function Chat({
   const [selected, select] = useState<Message | null>(null),
     [reply, setReply] = useState<Message | null>(null),
     [stage, setStage] = useState<
-      "actions" | "reasons" | "sending" | "done" | "error"
+      "actions" | "mute" | "reasons" | "sending" | "done" | "error"
     >("actions");
   const flow = useRef(0);
+  const actionFlow = flow.current;
   const modal = useRef<HTMLDialogElement>(null),
     input = useRef<HTMLInputElement>(null);
   const close = () => {
@@ -587,12 +670,23 @@ function Chat({
               </button>
             </header>
             <p>{selected.body}</p>
-            {stage === "done" ? (
+            {stage === "mute" && moderation ? (
+              <ChatMute
+                key={moderation.admin.level}
+                moderation={moderation}
+                target={selected.sender}
+                back={() => setStage("actions")}
+                close={() => {
+                  if (modal.current?.open && flow.current === actionFlow)
+                    close();
+                }}
+              />
+            ) : stage === "done" ? (
               <>
                 <p role="status">Жалоба сохранена</p>
                 <button onClick={close}>Готово</button>
               </>
-            ) : stage !== "actions" ? (
+            ) : stage !== "actions" && stage !== "mute" ? (
               <>
                 <b>Что нарушил пользователь?</b>
                 {stage === "error" && (
@@ -686,6 +780,9 @@ function Chat({
                     >
                       Профиль
                     </button>
+                    {moderation && selected.sender !== me && (
+                      <button onClick={() => setStage("mute")}>Наказать</button>
+                    )}
                     <button
                       hidden={!hide || selected.sender === me}
                       style={
@@ -1480,6 +1577,19 @@ function World({
               }}
               key={data.topic}
               me={id}
+              moderation={
+                data.admin?.permissions.includes("mute") &&
+                (data.admin.level >= 2 ||
+                  data.admin.scope === -1 ||
+                  data.admin.scope === data.topic)
+                  ? {
+                      admin: data.admin,
+                      topic: data.topic,
+                      name: data.topics[data.topic],
+                      cmd,
+                    }
+                  : undefined
+              }
               hide={
                 data.admin?.permissions.includes("hide") &&
                 (data.admin.level >= 3 || data.admin.scope === data.topic)

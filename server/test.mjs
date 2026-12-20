@@ -980,6 +980,32 @@ try {
     await splash.goto(firstLaunch);
     await splash.locator("#launch").waitFor({ state: "detached" });
     await splash.locator(".oc-account").getByText("Тест запуска").waitFor();
+
+    await splash.getByText("Чат", { exact: true }).click();
+    await splash.locator(".talk input").fill("Проверка мута");
+    await splash.locator(".talk input").press("Enter");
+    await splash
+      .locator(".chat-line")
+      .filter({ hasText: "Проверка мута" })
+      .click();
+    assert.equal(
+      await splash.getByText("Наказать", { exact: true }).count(),
+      0,
+    );
+    await splash.goto(url + "/?" + vk.launch);
+    await splash.locator("#launch").waitFor({ state: "detached" });
+    await splash.getByText("Чат", { exact: true }).click();
+    await splash
+      .locator(".chat-line")
+      .filter({ hasText: "Проверка мута" })
+      .click();
+    const punishment = splash.locator(".chat-actions");
+    await punishment.getByText("Наказать", { exact: true }).click();
+    await punishment.getByText("Бессрочно").waitFor();
+    await punishment.getByText("5 мин", { exact: true }).click();
+    await punishment.getByLabel("Причина мута").fill("Флуд");
+    await punishment.getByText("Выдать мут").click();
+    await punishment.waitFor({ state: "hidden" });
     await splash.close();
     console.log(
       "Launch: retry, maintenance, slow network, VK onboarding and returning user, resume OK",
@@ -1060,7 +1086,9 @@ try {
       );
       await actions.getByLabel("Закрыть").click();
     }
-    const original = recipient.locator(".chat-line").first();
+    const original = recipient
+      .locator(".chat-line")
+      .filter({ hasText: "Онлайн работает" });
     await checkCopy(recipient, original, "Игрок 11 TIME: Онлайн работает");
     await original.click();
     const menu = recipient.locator(".chat-actions");
@@ -1087,6 +1115,7 @@ try {
     await recipient.locator(".talk input").press("Enter");
     await chat.getByText("Игрок 12: Для всех").waitFor();
     await original.click();
+    assert.equal(await menu.getByText("Наказать").count(), 0);
     await menu.getByText("Пожаловаться").click();
     for (const reason of ["Флуд", "Неадекватное поведение", "Реклама", "Интим"])
       await menu.getByText(reason, { exact: true }).waitFor();
