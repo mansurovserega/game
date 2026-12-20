@@ -129,7 +129,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "practice-1" });
+    res.json({ ok: true, database, release: "bottle-table-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -609,6 +609,11 @@ async function command(c, b) {
         "Вход в игру запрещён",
       );
     }
+    if (b.type === "roomChat")
+      check(
+        !limits.some((x) => x.kind === "mute" && x.topic === -1),
+        "Отправка сообщений ограничена",
+      );
     if (b.type === "message" && other == null)
       check(
         !limits.some(
@@ -881,6 +886,19 @@ async function command(c, b) {
         other,
       );
       break;
+    case "roomChat": {
+      check(
+        r?.kind === "bottle" &&
+          r.id === b.room &&
+          r.players.includes(id) &&
+          !r.left.includes(id),
+        "Чат доступен участникам стола",
+      );
+      const line = { sender: id, body: clean(b.body, 180), stamp: now };
+      r.roomChat = [...(r.roomChat ?? []), line].slice(-4);
+      if (!r.practice) await save(r);
+      break;
+    }
     case "practice": {
       check(!r, "Сначала выйдите из игры");
       check(["mafia", "bottle", "arrows"].includes(b.kind));

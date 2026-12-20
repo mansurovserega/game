@@ -208,6 +208,22 @@ try {
   await wait(() => !guest.s.room && !owner.s.room);
   for (const x of [a, b, c]) await act(x, "join", { kind: "bottle" });
   await wait(() => a.s.room?.phase === "ready");
+  for (let i = 1; i <= 5; i++)
+    await act(a, "roomChat", { room: a.s.room.id, body: "Тест " + i });
+  await wait(() => c.s.room?.roomChat?.at(-1)?.body === "Тест 5");
+  assert.deepEqual(
+    c.s.room.roomChat.map((x) => x.body),
+    ["Тест 2", "Тест 3", "Тест 4", "Тест 5"],
+  );
+  assert(
+    (
+      await guest.emitWithAck("command", {
+        type: "roomChat",
+        room: a.s.room.id,
+        body: "Чужой стол",
+      })
+    ).error,
+  );
   const spin = users.find((x) => x.s.me.id === a.s.room.turn);
   await act(spin, "play", { nonce: a.s.room.nonce, value: "spin" });
   await wait(() => b.s.room?.phase === "spin");
@@ -984,16 +1000,29 @@ try {
         .locator(".practice-games")
         .getByText(game + " с ботами")
         .click();
-      const table = splash.locator(".net-game");
+      const table = splash.locator(".net-game,.bt-room");
       await table.waitFor();
-      assert.equal(await table.locator("img.avatar").count(), 10);
+      assert.equal(await splash.locator(".oc-nav").count(), 0);
+      if (game === "Бутылочка") {
+        await splash.setViewportSize({ width: 390, height: 844 });
+        await splash.screenshot({ path: ".test-bottle-ten.png" });
+        await splash.setViewportSize({ width: 320, height: 568 });
+        await splash.screenshot({ path: ".test-bottle-small.png" });
+        await splash.setViewportSize({ width: 375, height: 812 });
+      }
+      assert.equal(
+        await splash
+          .locator(".bt-seat img.avatar,.net-game img.avatar")
+          .count(),
+        10,
+      );
       if (game === "Стрелы") {
         await table.locator(".eligible").first().click();
         await table.getByText("Подтвердить выбор").click();
         await table.locator(".ar-lines").waitFor();
       }
       splash.once("dialog", (d) => d.accept());
-      await table.getByText("Выйти из игры").click();
+      await table.getByRole("button", { name: "Выйти из игры" }).click();
       await table.waitFor({ state: "hidden" });
     }
     await splash.locator(".oc-nav").getByText("Профиль").click();
@@ -1398,41 +1427,51 @@ try {
       await p.getByText("Бутылочка", { exact: true }).click();
       assert.equal(await p.locator(".talk").count(), 0);
       await p.getByText("Быстрая игра").click();
+      await p.locator(".bt-room").waitFor();
     }
     await Promise.all(
-      pages.map((p) => p.locator(".net-ring .current").waitFor()),
+      pages.map((p) => p.locator(".bt-seat.current").waitFor()),
     );
 
     const current = await Promise.all(
-      pages.map((p) =>
-        p.getByText("Крутить бутылочку", { exact: true }).count(),
-      ),
+      pages.map((p) => p.locator(".bt-spin.ready").count()),
     );
     assert.equal(
       current.reduce((x, y) => x + y, 0),
       1,
     );
-    await pages[current.indexOf(1)]
-      .getByText("Крутить бутылочку", { exact: true })
-      .click();
+    await pages[current.indexOf(1)].locator(".bt-spin.ready").click();
     await Promise.all(
       pages.map((p) => p.getByText("Бутылочка вращается").waitFor()),
     );
+    await chat.getByLabel("Сообщение в комнату").fill("Привет за столом");
+    await chat.getByLabel("Отправить в комнату").click();
+    await pages[1].getByText("Привет за столом", { exact: false }).waitFor();
     await Promise.all(
-      pages.map((p) => p.getByText("Решение пары").waitFor({ timeout: 10000 })),
+      pages.map((p) => p.getByText("Решение пары").waitFor({ timeout: 16000 })),
     );
     const pair = await Promise.all(
-      pages.map((p) => p.getByText("Целоваться", { exact: true }).count()),
+      pages.map((p) => p.getByText("Поцеловать", { exact: true }).count()),
     );
     assert.equal(
       pair.reduce((x, y) => x + y, 0),
       2,
     );
-    for (const [i, v] of pair.entries())
-      if (v) await pages[i].getByText("Целоваться", { exact: true }).click();
+    const first = pages[pair.indexOf(1)],
+      second = pages[pair.lastIndexOf(1)];
+    await first.screenshot({ path: ".test-bottle-pair.png" });
+    await first.getByText("Поцеловать", { exact: true }).click();
+    await first.getByText("Ждём выбора партнёра").waitFor();
+    await second.getByText("Поцеловать", { exact: true }).click();
     await Promise.all(
       pages.map((p) => p.getByText("Взаимный поцелуй! 💞").waitFor()),
     );
+    await first.locator(".bt-kiss").waitFor();
+    await first.waitForTimeout(1300);
+    await first.screenshot({ path: ".test-bottle-kiss.png" });
+    await pages[(current.indexOf(1) + 1) % 3]
+      .locator(".bt-spin.ready")
+      .waitFor({ timeout: 9000 });
     assert.deepEqual(errors, []);
     console.log(
       "Three independent Edge windows: chat and a full bottle turn OK",

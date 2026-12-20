@@ -254,7 +254,7 @@ export function progress(r, t, people) {
     return;
   }
   if (p === "spin") phase(r, "center", 1, t);
-  else if (p === "center") phase(r, "choice", 20, t);
+  else if (p === "center") phase(r, "choice", 15, t);
   else if (p === "choice") {
     for (const x of [r.turn, r.target]) {
       const other = x === r.turn ? r.target : r.turn;
@@ -263,11 +263,12 @@ export function progress(r, t, people) {
       if (r.actions[other]) add(r, x, 2);
       if (r.actions[x] && r.actions[other]) add(r, x, 3);
     }
+    r.kiss = [r.turn, r.target].map((x) => r.actions[x] ?? null);
     r.news =
       r.actions[r.turn] && r.actions[r.target]
         ? "Взаимный поцелуй! 💞"
         : "Поцелуй не состоялся";
-    phase(r, "result", 3, t);
+    phase(r, "result", 7, t);
   } else {
     if (p === "ready" && (r.miss[r.turn] = (r.miss[r.turn] || 0) + 1) >= 3)
       r.dead.push(r.turn);
@@ -282,6 +283,7 @@ export function progress(r, t, people) {
     );
     r.news = "";
     r.target = null;
+    delete r.kiss;
     phase(r, "ready", 15, t);
   }
 }
@@ -309,7 +311,7 @@ export function play(r, id, input, t, people) {
       alive(r).filter((x) => people[x].gender !== people[id].gender),
     );
     r.miss[id] = 0;
-    phase(r, "spin", 6, t);
+    phase(r, "spin", 10, t);
     return;
   }
   let who = [];
@@ -364,7 +366,7 @@ export function leave(r, id, t, people) {
     if (!canStart({ ...r, players: alive(r) }, people)) {
       r.news = "Недостаточно участников";
       phase(r, "end", 4, t);
-    } else if ([r.turn, r.target].includes(id)) {
+    } else if (r.phase !== "result" && [r.turn, r.target].includes(id)) {
       phase(r, "result", 2, t);
       r.news = "Игрок вышел";
     }
@@ -406,6 +408,8 @@ export function view(r, id, people) {
     day: r.day,
     turn: r.turn,
     target: r.target,
+    kiss: p === "result" ? r.kiss : undefined,
+    roomChat: r.kind === "bottle" ? (r.roomChat ?? []) : undefined,
     news: r.news,
     channel: team,
     log: r.log

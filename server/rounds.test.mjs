@@ -31,15 +31,25 @@ assert.throws(() =>
     "spin",
   ),
 );
+assert.equal(b.until, 15000);
 send(b, b.turn, "spin");
+assert.equal(b.until, 24999);
 assert.notEqual(people[b.turn].gender, people[b.target].gender);
 tick(b);
 tick(b);
+assert.equal(b.until, 40999);
 send(b, b.turn, true);
 assert.throws(() => send(b, b.turn, false));
 assert(!("actions" in view(b, b.target, people)));
+assert.equal(view(b, b.target, people).kiss, undefined);
 send(b, b.target, false);
 assert.equal(b.news, "Поцелуй не состоялся");
+assert.deepEqual(view(b, b.target, people).kiss, [true, false]);
+assert.equal(b.until, 47998);
+const previous = b.turn;
+tick(b);
+assert.notEqual(b.turn, previous);
+assert.equal(view(b, b.turn, people).kiss, undefined);
 const a = room("arrows", 10);
 for (const id of ids)
   send(a, id, id === 1 ? [2, 4] : [2, 4].includes(id) ? [1] : []);

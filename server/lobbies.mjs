@@ -174,6 +174,7 @@ export async function directory({
     for (const x of r.players)
       if (!r.left.includes(x) && (r.kind !== "bottle" || !r.dead.includes(x)))
         join(next, x, u, now);
+    if (next.players.length && r.roomChat) next.roomChat = r.roomChat;
     await save(next);
   }
   async function exit(r, id, t) {

@@ -1,7 +1,8 @@
 import { Visitor, type VisitorData } from "./Visitor";
 import { Banner, Panel, Restrictions, type Admin, type Penalty } from "./Admin";
 import { Lobby, Tools, type Meta } from "./Lobby";
-import { Glass, Connections } from "./Art";
+import { BottleTable } from "./BottleTable";
+import { Connections } from "./Art";
 import type { Startup } from "./launch";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -34,6 +35,7 @@ import "@fontsource-variable/unbounded";
 import "../style.css";
 import "../mobile.css";
 import "./online.css";
+import "./bottle.css";
 import planet from "../orbit.svg";
 import box from "@lobehub/fluent-emoji-3d/assets/1f381.webp";
 import cup from "@lobehub/fluent-emoji-3d/assets/1f3c6.webp";
@@ -65,8 +67,12 @@ type Message = {
   seen?: number;
   body: string;
 };
-type Seat = Pick<User, "name" | "gender" | "color" | "photo"> & { id?: number };
-type Room = {
+export type Seat = Pick<User, "name" | "gender" | "color" | "photo"> & {
+  id?: number;
+};
+export type Room = {
+  kiss?: (boolean | null)[];
+  roomChat?: { sender: number; body: string; stamp: number }[];
   bots?: Record<number, Seat>;
   humanGender?: string;
   meta: Meta;
@@ -493,10 +499,10 @@ function ChatMute({
     </>
   );
 }
-function chatMuteTimer(data: State, now: number) {
+function chatMuteTimer(data: State, now: number, topic = data.topic) {
   const until = data.restrictions.reduce(
     (end, p) =>
-      p.kind === "mute" && (p.topic === -1 || p.topic === data.topic)
+      p.kind === "mute" && (p.topic === -1 || p.topic === topic)
         ? Math.max(end, p.expires)
         : end,
     0,
@@ -912,25 +918,18 @@ function Table({
   const [selection, S] = useState<number[]>([]);
   useEffect(() => S(p === "select" ? r.draft || [] : []), [r.nonce]);
   const play = (value: unknown) => cmd("play", { nonce: r.nonce, value });
-  const mine = r.pair.includes(id),
-    inPair = [r.turn, r.target].includes(id);
+  const mine = r.pair.includes(id);
+  const [tab, setTab] = useState("");
+  if (r.kind === "bottle")
+    return (
+      <BottleTable
+        {...{ data, cmd, now, users, face }}
+        room={r}
+        muted={chatMuteTimer(data, now, -1)}
+      />
+    );
   const labels: Record<string, React.ReactNode> = {
     wait: "Ожидание игроков",
-    ready:
-      r.turn === id ? (
-        "Ваш ход"
-      ) : (
-        <>
-          Ход ·{" "}
-          <span style={{ color: users[r.turn]?.color }}>
-            {users[r.turn]?.name}
-          </span>
-        </>
-      ),
-    spin: "Бутылочка вращается",
-    center: "В центре стола",
-    choice: "Решение пары",
-    result: "Итог хода",
     select: "Выберите симпатии",
     reveal: "Результаты симпатий",
     rate: mine ? "Оцените друг друга" : "Участники ставят оценки",
@@ -939,15 +938,7 @@ function Table({
   };
   const voting = ["vote", "again"].includes(p);
   const ring = r.kind !== "arrows";
-  const [tab, setTab] = useState("");
-  const place = (x: number) =>
-    r.kind === "bottle" && !r.bots
-      ? r.players
-          .filter((y) => users[y].gender === users[x].gender)
-          .indexOf(x) *
-          2 +
-        (users[x].gender === "f" ? 1 : 0)
-      : r.players.indexOf(x);
+  const place = (x: number) => r.players.indexOf(x);
   const spot = (i: number) => ({
     left: 50 + 39 * Math.sin((2 * Math.PI * i) / r.meta.capacity) + "%",
     top: 50 - 39 * Math.cos((2 * Math.PI * i) / r.meta.capacity) + "%",
@@ -957,10 +948,6 @@ function Table({
       !r.done &&
       ((p === "select" && users[x].gender !== users[id].gender) ||
         r.choices.includes(x));
-    const center =
-      r.kind === "bottle" &&
-      ["center", "choice", "result"].includes(p) &&
-      [r.turn, r.target].includes(x);
     return (
       <button
         key={x}
@@ -970,9 +957,7 @@ function Table({
             ? uneven
               ? { gridColumn: i < split ? "span 2" : "span 3" }
               : {}
-            : center
-              ? { left: x === r.turn ? "35%" : "65%", top: "50%" }
-              : spot(place(x))
+            : spot(place(x))
         }
         className={[
           r.dead.includes(x) ? "gone" : "",
@@ -1046,38 +1031,12 @@ function Table({
         >
           {ring && (
             <div className="net-core">
-              {r.kind === "bottle" ? (
-                !["choice", "result", "center"].includes(p) && (
-                  <div
-                    className="spin-glass"
-                    key={r.target + "-" + (p === "spin" ? r.nonce : "")}
-                    style={
-                      {
-                        "--angle": r.target
-                          ? (place(r.target) * 360) / r.meta.capacity + "deg"
-                          : "0deg",
-                        animation:
-                          p === "spin"
-                            ? "net-turn 6s cubic-bezier(.18,.64,.21,1) both"
-                            : "none",
-                      } as React.CSSProperties
-                    }
-                  >
-                    <Glass angle={0} skin={r.meta.theme} spin={false} />
-                  </div>
-                )
+              {["attack", "check", "heal", "don"].includes(p) ? (
+                <MoonStar />
               ) : (
-                <>
-                  {["attack", "check", "heal", "don"].includes(p) ? (
-                    <MoonStar />
-                  ) : (
-                    <Sun />
-                  )}
-                  <small>
-                    {p === "wait" ? "Город ждёт" : "Сутки " + r.day}
-                  </small>
-                </>
+                <Sun />
               )}
+              <small>{p === "wait" ? "Город ждёт" : "Сутки " + r.day}</small>
             </div>
           )}
           {ring &&
@@ -1129,19 +1088,6 @@ function Table({
         {r.news && <h3>{r.news}</h3>}
         {r.dead.includes(id) && <p>Вы вне активной игры</p>}
         {r.note && <p>Только вам · {r.note}</p>}
-        {p === "ready" && id === r.turn && (
-          <button className="primary" onClick={() => play("spin")}>
-            Крутить бутылочку
-          </button>
-        )}
-        {!r.done && p === "choice" && inPair && (
-          <>
-            <button className="primary" onClick={() => play(true)}>
-              Целоваться
-            </button>
-            <button onClick={() => play(false)}>Не целоваться</button>
-          </>
-        )}
         {!r.done && p === "select" && (
           <>
             <button
@@ -1493,6 +1439,11 @@ function World({
   return (
     <>
       <header className="oc-head">
+        {room && page !== 1 && (
+          <button aria-label="Вернуться в игру" onClick={() => go(1)}>
+            <ArrowLeft />
+          </button>
+        )}
         {page === 0 ? (
           <button className="oc-brand" onClick={() => go(0)}>
             <img src={planet} />
@@ -1521,22 +1472,24 @@ function World({
           </div>
         </div>
       )}
-      <nav className="oc-nav">
-        {nav.map(([n, label, Icon]) => (
-          <button
-            key={n}
-            className={n === 1 ? "play-tab" : undefined}
-            aria-current={page === n ? "page" : undefined}
-            onClick={() => go(n)}
-          >
-            <Icon />
-            {n === 13 && unseen > 0 && (
-              <small className="chat-count">{Math.min(99, unseen)}</small>
-            )}
-            <span>{label}</span>
-          </button>
-        ))}
-      </nav>
+      {!room && (
+        <nav className="oc-nav">
+          {nav.map(([n, label, Icon]) => (
+            <button
+              key={n}
+              className={n === 1 ? "play-tab" : undefined}
+              aria-current={page === n ? "page" : undefined}
+              onClick={() => go(n)}
+            >
+              <Icon />
+              {n === 13 && unseen > 0 && (
+                <small className="chat-count">{Math.min(99, unseen)}</small>
+              )}
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+      )}
       <MuteNotice data={data} cmd={cmd} />
       <main key={page}>
         {room &&
