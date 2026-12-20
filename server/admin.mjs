@@ -186,7 +186,7 @@ export async function reportCase(id, b, author, now) {
 export async function manage(
   id,
   b,
-  { alert, publicAuthor, topics },
+  { alert, publicMessage, topics },
   punished = false,
 ) {
   const now = Date.now(),
@@ -314,12 +314,14 @@ export async function manage(
         reason,
     );
   } else {
-    allow(reason, "Укажите причину");
     const scoped = s.level >= 2 || s.scope === -1 || s.scope === b.topic;
     if (action === "hide") {
       allow(scoped && Number.isInteger(b.topic) && topics[b.topic]);
-      target = await publicAuthor(b.topic, b.messageId);
-    }
+      const original = await publicMessage(b.topic, b.messageId);
+      target = original.sender;
+      detail =
+        topics[b.topic] + " №" + b.messageId + " · «" + original.body + "»";
+    } else allow(reason, "Укажите причину");
     allow(
       Number.isSafeInteger(target) &&
         (await one("SELECT id FROM orbita.account WHERE id=?", target)),
@@ -403,7 +405,7 @@ export async function manage(
           b.messageId,
           now,
         );
-        detail = topics[b.topic] + " №" + b.messageId + " · " + reason;
+
         break;
       case "reset": {
         const field = b.field;

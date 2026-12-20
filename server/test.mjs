@@ -540,9 +540,17 @@ try {
     action: "hide",
     topic: 4,
     messageId: writer.s.feed[0].id,
-    reason: "Проверка удаления",
+    body: "Подмена текста",
   });
   await wait(() => !writer.s.feed.length);
+  await wait(() =>
+    founder.s.admin.history.some(
+      (x) =>
+        x.action === "hide" &&
+        x.target === founder.s.me.id &&
+        x.detail.endsWith("«Сообщение главы»"),
+    ),
+  );
   await act(founder, "topic", { topic: 0 });
   await act(restored, "topic", { topic: 0 });
 
@@ -1024,8 +1032,14 @@ try {
       .locator(".chat-line")
       .filter({ hasText: "Удаляю своё сообщение" });
     await ownPost.click();
-    splash.once("dialog", (dialog) => dialog.accept("Проверка"));
     await punishment.getByText("Удалить сообщение", { exact: true }).click();
+    await punishment
+      .getByText("Вы действительно хотите удалить сообщение?", { exact: true })
+      .waitFor();
+    await punishment.getByText("Нет", { exact: true }).click();
+    await ownPost.click();
+    await punishment.getByText("Удалить сообщение", { exact: true }).click();
+    await punishment.getByText("Да", { exact: true }).click();
     await ownPost.waitFor({ state: "detached" });
     await splash.close();
     console.log(

@@ -1028,6 +1028,7 @@ export function Panel({
                   <b>
                     {(
                       {
+                        hide: "Удалил сообщение",
                         warn: "Выдал предупреждение",
                         mute: "Выдал мут",
                         ban: "Заблокировал аккаунт",
@@ -1035,7 +1036,11 @@ export function Panel({
                     )[h.action] || actions[h.action]}{" "}
                     · {person(h.target)}
                   </b>
-                  <p>{h.detail}</p>
+                  <p
+                    style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+                  >
+                    {h.detail}
+                  </p>
                 </section>
               ))}
             {can("fullAudit") && journal.length >= 100 && (

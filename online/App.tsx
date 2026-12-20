@@ -505,7 +505,7 @@ function Chat({
   gift?: (x: number) => void;
   items: Message[];
   me?: number;
-  hide?: (id: number, reason: string) => Promise<boolean>;
+  hide?: (id: number) => Promise<boolean>;
   report?: (id: number, reason: string) => Promise<boolean>;
   send: (
     body: string,
@@ -541,7 +541,14 @@ function Chat({
   const [selected, select] = useState<Message | null>(null),
     [reply, setReply] = useState<Message | null>(null),
     [stage, setStage] = useState<
-      "actions" | "mute" | "reasons" | "sending" | "done" | "error"
+      | "actions"
+      | "confirmDelete"
+      | "deleting"
+      | "mute"
+      | "reasons"
+      | "sending"
+      | "done"
+      | "error"
     >("actions");
   const flow = useRef(0);
   const actionFlow = flow.current;
@@ -670,7 +677,28 @@ function Chat({
               </button>
             </header>
             <p>{selected.body}</p>
-            {stage === "mute" && moderation ? (
+            {stage === "confirmDelete" || stage === "deleting" ? (
+              <>
+                <b>Вы действительно хотите удалить сообщение?</b>
+                <button
+                  className="report-action"
+                  disabled={!hide || stage === "deleting"}
+                  onClick={async () => {
+                    if (!hide) return;
+                    setStage("deleting");
+                    const ok = await hide(selected.id);
+                    if (flow.current !== actionFlow) return;
+                    if (ok) close();
+                    else setStage("confirmDelete");
+                  }}
+                >
+                  Да
+                </button>
+                <button disabled={stage === "deleting"} onClick={close}>
+                  Нет
+                </button>
+              </>
+            ) : stage === "mute" && moderation ? (
               <ChatMute
                 key={moderation.admin.level}
                 moderation={moderation}
@@ -784,19 +812,7 @@ function Chat({
                       <button onClick={() => setStage("mute")}>Наказать</button>
                     )}
                     {hide && (
-                      <button
-                        onClick={async () => {
-                          const reason = prompt(
-                            "Причина удаления сообщения",
-                          )?.trim();
-                          if (
-                            reason &&
-                            (await hide(selected.id, reason)) &&
-                            flow.current === actionFlow
-                          )
-                            close();
-                        }}
-                      >
+                      <button onClick={() => setStage("confirmDelete")}>
                         Удалить сообщение
                       </button>
                     )}
@@ -1595,12 +1611,11 @@ function World({
               hide={
                 data.admin?.permissions.includes("hide") &&
                 (data.admin.level >= 3 || data.admin.scope === data.topic)
-                  ? (messageId, reason) =>
+                  ? (messageId) =>
                       cmd("admin", {
                         action: "hide",
                         messageId,
                         topic: data.topic,
-                        reason,
                       })
                   : undefined
               }

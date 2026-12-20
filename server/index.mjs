@@ -120,7 +120,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "chat-delete-1" });
+    res.json({ ok: true, database, release: "chat-delete-confirm-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -540,20 +540,23 @@ io.use(async (c, next) => {
 });
 const offline = new Map();
 const exitRoom = lobby.exit;
-async function publicAuthor(topic, messageId) {
+async function publicMessage(topic, messageId) {
   check(Number.isSafeInteger(messageId) && messageId > 0);
   const original = topic
     ? await one(
-        "SELECT sender FROM orbita.topic_messages WHERE id=? AND topic=?",
+        "SELECT sender,body FROM orbita.topic_messages WHERE id=? AND topic=?",
         messageId,
         topic,
       )
     : await one(
-        "SELECT sender FROM orbita.messages WHERE id=? AND recipient IS NULL",
+        "SELECT sender,body FROM orbita.messages WHERE id=? AND recipient IS NULL",
         messageId,
       );
   check(original, "Сообщение недоступно");
-  return original.sender;
+  return original;
+}
+async function publicAuthor(topic, messageId) {
+  return (await publicMessage(topic, messageId)).sender;
 }
 async function command(c, b) {
   const id = c.data.uid,
@@ -634,7 +637,7 @@ async function command(c, b) {
   }
   if (b.type === "admin") {
     check(b.action !== "appeal");
-    return manage(id, b, { alert, publicAuthor, topics });
+    return manage(id, b, { alert, publicMessage, topics });
   }
 
   if (
