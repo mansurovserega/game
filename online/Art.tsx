@@ -61,9 +61,11 @@ export function Glass({
   );
 }
 export function Connections({
+  split = 5,
   rows,
   votes,
 }: {
+  split?: number;
   rows: number[];
   votes: Record<number, number[]>;
 }) {
@@ -91,14 +93,14 @@ export function Connections({
         ))}
       </defs>
       {[false, true].map((layer) =>
-        rows.slice(0, 5).map((w, i) =>
-          rows.slice(5).map((m, j) => {
+        rows.slice(0, split).map((w, i) =>
+          rows.slice(split).map((m, j) => {
             const down = votes[w]?.includes(m),
               up = votes[m]?.includes(w),
               both = Boolean(up && down);
             if (!(up || down) || both !== layer) return null;
-            const x = 50 + i * 100,
-              y = 50 + j * 100;
+            const x = ((i + 0.5) * 500) / split,
+              y = ((j + 0.5) * 500) / (rows.length - split);
             return (
               <g key={i + "-" + j} className={both ? "ar-both" : ""}>
                 <line

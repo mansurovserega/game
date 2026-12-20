@@ -8,13 +8,14 @@ const rand = (a) => a[randomInt(a.length)];
 const mob = (r, id) => evil(r.roles[id]);
 const alive = (r) => r.players.filter((x) => !r.dead.includes(x));
 function add(r, id, metric, n = 1) {
-  if (n) (r.metrics ??= []).push([r.nonce, id, metric, n]);
+  if (n && !r.practice) (r.metrics ??= []).push([r.nonce, id, metric, n]);
 }
 const phase = (r, p, n, t) => {
   r.phase = p;
   r.until = n ? t + n * 1000 : 0;
   r.nonce = randomUUID();
   r.actions = {};
+  if (r.practice) r.botAt = t + randomInt(1200, 2501);
 };
 export function create(kind, t) {
   required(Object.hasOwn(sizes, kind));
@@ -423,4 +424,79 @@ export function view(r, id, people) {
     pair: own ? pair : [],
     scores: own && p === "scores" ? r.ratings : undefined,
   };
+}
+
+// Negative seats belong only to this table. -1 is reserved for abstention.
+export function practiceGame(kind, id, gender, t) {
+  const r = create(kind, t);
+  r.practice = true;
+  r.spectators = [];
+  r.meta = {
+    capacity: 10,
+    theme: 0,
+    owner: 0,
+    invited: [],
+    number: 0,
+    title: "Игра с ботами",
+  };
+  r.bots = {};
+  r.players.push(id);
+  [
+    "Лера",
+    "Марк",
+    "Аня",
+    "Лев",
+    "Мира",
+    "Макс",
+    "Соня",
+    "Илья",
+    "Кира",
+  ].forEach((name, i) => {
+    const seat = -2 - i;
+    r.players.push(seat);
+    r.bots[seat] = {
+      name,
+      gender: i % 2 ? "m" : "f",
+      color: i % 2 ? "#a1bcff" : "#f7a9dc",
+    };
+  });
+  r.humanGender = gender === "f" ? "f" : "m";
+  r.seats = { ...r.bots, [id]: { gender: r.humanGender } };
+  start(r, t, r.seats);
+  return r;
+}
+export function tickPractice(r, t) {
+  if (r.phase === "end") return false;
+  if (t >= r.until) {
+    progress(r, t, r.seats);
+    return true;
+  }
+  if (!r.botAt || t < r.botAt) return false;
+  r.botAt = 0;
+  const nonce = r.nonce;
+  let changed = false;
+  for (const seat of alive(r)) {
+    if (seat >= 0 || Object.hasOwn(r.actions, seat)) continue;
+    let value;
+    if (r.phase === "ready" && r.turn === seat) value = "spin";
+    else if (r.phase === "choice" && [r.turn, r.target].includes(seat))
+      value = !!randomInt(2);
+    else if (r.phase === "select")
+      value = [
+        rand(
+          r.players.filter((x) => r.seats[x].gender !== r.seats[seat].gender),
+        ),
+      ];
+    else if (r.phase === "rate" && r.pairs[0].includes(seat))
+      value = randomInt(1, 6);
+    else if (r.kind === "mafia" && actors(r).includes(seat)) {
+      const options = targets(r, seat);
+      if (!options.length) continue;
+      value = rand(options);
+    } else continue;
+    play(r, seat, { nonce, value }, t, r.seats);
+    changed = true;
+    if (nonce !== r.nonce) break;
+  }
+  return changed;
 }

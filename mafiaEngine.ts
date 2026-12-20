@@ -61,7 +61,7 @@ type Votes = Record<number, number>;
 export function leaders(v: Votes) {
   const totals = new Map<number, number>();
   for (const id of Object.values(v))
-    if (id >= 0) totals.set(id, (totals.get(id) || 0) + 1);
+    if (id !== -1) totals.set(id, (totals.get(id) || 0) + 1);
   const high = Math.max(...totals.values());
   return [...totals.keys()].filter((i) => totals.get(i) === high);
 }

@@ -29,7 +29,16 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 
-import { create, join, play, leave, progress, view } from "./games.mjs";
+import {
+  create,
+  join,
+  play,
+  leave,
+  progress,
+  view,
+  practiceGame,
+  tickPractice,
+} from "./games.mjs";
 import { gifts, prices } from "../gifts.ts";
 const {
   PORT = "3000",
@@ -120,7 +129,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "mute-countdown-1" });
+    res.json({ ok: true, database, release: "practice-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -289,7 +298,8 @@ const lobby = await directory({
   tx,
   alert,
 });
-const roomOf = lobby.current;
+const practices = new Map();
+const roomOf = (id) => practices.get(id) ?? lobby.current(id);
 const topics = [
   "Орбита",
   "Млечный путь",
@@ -429,7 +439,15 @@ function snapshot(c, users, present, top, details, feeds, access, visibility) {
 
     feed: feeds.get(c.data.topic),
     rewards,
-    room: r ? lobby.room(r, id, users) : null,
+    room: r?.practice
+      ? {
+          ...lobby.room(r, id, r.seats),
+          bots: r.bots,
+          humanGender: r.humanGender,
+        }
+      : r
+        ? lobby.room(r, id, users)
+        : null,
     rooms: lobby.list(id, users, friends),
     waiting: [...rooms.values()]
       .filter((x) => x.phase === "wait" && !x.meta.owner)
@@ -576,7 +594,7 @@ async function command(c, b) {
     check(!limits.some((x) => x.kind === "ban"), "Аккаунт заблокирован");
     if (b.type === "social" && b.action === "transfer")
       check(!limits.some((x) => x.kind === "coins"), "Переводы запрещены");
-    if (["join", "watch", "rent", "sit"].includes(b.type)) {
+    if (["join", "watch", "rent", "sit", "practice"].includes(b.type)) {
       const kind = b.type === "sit" ? r?.kind : b.kind;
       const bit =
         kind === "bottle"
@@ -863,6 +881,16 @@ async function command(c, b) {
         other,
       );
       break;
+    case "practice": {
+      check(!r, "Сначала выйдите из игры");
+      check(["mafia", "bottle", "arrows"].includes(b.kind));
+      const { gender } = await one(
+        "SELECT gender FROM orbita.account WHERE id=?",
+        id,
+      );
+      practices.set(id, practiceGame(b.kind, id, gender, now));
+      break;
+    }
     case "join":
     case "watch":
     case "rent":
@@ -872,6 +900,7 @@ async function command(c, b) {
     case "invite":
     case "ban":
     case "sit":
+      check(!r?.practice, "Сначала выйдите из игры с ботами");
       if (
         ["join", "rent", "sit"].includes(b.type) &&
         (r?.kind || b.kind) !== "mafia"
@@ -885,10 +914,15 @@ async function command(c, b) {
       break;
     case "leave":
       check(r);
-      await exitRoom(r, id, now);
+      if (r.practice) practices.delete(id);
+      else await exitRoom(r, id, now);
       break;
     case "play":
       check(r && !r.spectators.includes(id));
+      if (r.practice) {
+        play(r, id, b, now, r.seats);
+        break;
+      }
       play(r, id, b, now, await people());
       await save(r);
       break;
@@ -968,6 +1002,16 @@ async function tick() {
     broadcast();
   }
   for (const c of clients()) if (c.data.expires <= now) c.disconnect();
+  for (const [id, r] of practices) {
+    if (!present.has(id)) {
+      if (now - (offline.get(id) ?? now) > 60000) practices.delete(id);
+      continue;
+    }
+    if (r.phase === "end" && now >= r.until) {
+      practices.delete(id);
+      broadcast();
+    } else if (tickPractice(r, now)) broadcast();
+  }
   const due = [...rooms.values()].filter((r) => {
     let changed =
       !!(r.until && now >= r.until) ||

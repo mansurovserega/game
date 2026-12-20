@@ -979,6 +979,23 @@ try {
       );
     }
 
+    for (const game of ["Бутылочка", "Мафия", "Стрелы"]) {
+      await splash
+        .locator(".practice-games")
+        .getByText(game + " с ботами")
+        .click();
+      const table = splash.locator(".net-game");
+      await table.waitFor();
+      assert.equal(await table.locator("img.avatar").count(), 10);
+      if (game === "Стрелы") {
+        await table.locator(".eligible").first().click();
+        await table.getByText("Подтвердить выбор").click();
+        await table.locator(".ar-lines").waitFor();
+      }
+      splash.once("dialog", (d) => d.accept());
+      await table.getByText("Выйти из игры").click();
+      await table.waitFor({ state: "hidden" });
+    }
     await splash.locator(".oc-nav").getByText("Профиль").click();
     await splash.locator(".visitor-grid").waitFor();
     assert.equal(await splash.locator(".visitor-actions").count(), 0);

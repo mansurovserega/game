@@ -65,7 +65,10 @@ type Message = {
   seen?: number;
   body: string;
 };
+type Seat = Pick<User, "name" | "gender" | "color" | "photo"> & { id?: number };
 type Room = {
+  bots?: Record<number, Seat>;
+  humanGender?: string;
   meta: Meta;
   watching: boolean;
   id: string;
@@ -146,8 +149,8 @@ export async function vkProfile() {
   return { id, first_name, sex, bdate, photo: photo_200 };
 }
 const cached = new Map<string, string>();
-function face(u: User, n = 42) {
-  const seed = u.id + "-" + u.gender;
+function face(u: Seat, n = 42) {
+  const seed = (u.id ?? "bot-" + u.name) + "-" + u.gender;
   if (!cached.has(seed))
     cached.set(
       seed,
@@ -890,9 +893,22 @@ function Table({
   cmd: Cmd;
   now: number;
 }) {
-  const { users, me } = data,
-    id = me.id,
+  const id = data.me.id,
     p = r.phase;
+  const users: Record<number, Seat> = r.bots
+    ? {
+        ...r.bots,
+        [id]: {
+          ...data.users[id],
+          gender: r.humanGender ?? data.users[id].gender,
+        },
+      }
+    : data.users;
+  const split =
+    r.kind === "arrows"
+      ? r.players.filter((x) => users[x].gender === "f").length
+      : 5;
+  const uneven = split === 6;
   const [selection, S] = useState<number[]>([]);
   useEffect(() => S(p === "select" ? r.draft || [] : []), [r.nonce]);
   const play = (value: unknown) => cmd("play", { nonce: r.nonce, value });
@@ -925,7 +941,7 @@ function Table({
   const ring = r.kind !== "arrows";
   const [tab, setTab] = useState("");
   const place = (x: number) =>
-    r.kind === "bottle"
+    r.kind === "bottle" && !r.bots
       ? r.players
           .filter((y) => users[y].gender === users[x].gender)
           .indexOf(x) *
@@ -951,7 +967,9 @@ function Table({
         disabled={!option}
         style={
           !ring
-            ? {}
+            ? uneven
+              ? { gridColumn: i < split ? "span 2" : "span 3" }
+              : {}
             : center
               ? { left: x === r.turn ? "35%" : "65%", top: "50%" }
               : spot(place(x))
@@ -1010,14 +1028,22 @@ function Table({
             Выйти из игры
           </button>
         </div>
-        <Tools {...{ data, now, cmd, tab, setTab }} />
+        {r.bots ? (
+          <small>Игра с ботами · Без изменения статистики</small>
+        ) : (
+          <Tools {...{ data, now, cmd, tab, setTab }} />
+        )}
         <h3>
           {r.label || labels[p]}{" "}
           {r.until > 0 && (
             <strong>{Math.max(0, Math.ceil((r.until - now) / 1000))} с</strong>
           )}
         </h3>
-        <div className={ring ? "net-ring" : "net-grid"}>
+        <div
+          className={
+            ring ? "net-ring" : uneven ? "net-grid uneven" : "net-grid"
+          }
+        >
           {ring && (
             <div className="net-core">
               {r.kind === "bottle" ? (
@@ -1074,9 +1100,9 @@ function Table({
             )}
           {p === "reveal" && !ring ? (
             <>
-              {r.players.slice(0, 5).map(seat)}
-              <Connections rows={r.players} votes={r.selected} />
-              {r.players.slice(5).map(seat)}
+              {r.players.slice(0, split).map(seat)}
+              <Connections rows={r.players} votes={r.selected} split={split} />
+              {r.players.slice(split).map((x, i) => seat(x, i + split))}
             </>
           ) : (
             r.players.map(seat)
@@ -1654,6 +1680,17 @@ function World({
                   </button>
                 ))}
               </div>
+              <section className="practice-games">
+                <h2>Игра с ботами</h2>
+                <small>Вы и 9 ботов · Без ожидания других игроков</small>
+                {(Object.keys(games) as Kind[]).map((kind, i) => (
+                  <button key={kind} onClick={() => cmd("practice", { kind })}>
+                    <img src={[bottle, cupid, masks][i]} alt="" />
+                    <b>{games[kind]} с ботами</b>
+                    <ChevronRight size={18} />
+                  </button>
+                ))}
+              </section>
             </>
           )
         ) : page === 13 ? (

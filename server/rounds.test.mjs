@@ -1,5 +1,14 @@
 import assert from "node:assert/strict";
-import { create, join, play, progress, view, channel } from "./games.mjs";
+import {
+  create,
+  join,
+  play,
+  progress,
+  view,
+  channel,
+  practiceGame,
+  tickPractice,
+} from "./games.mjs";
 import { evil } from "../mafiaEngine.ts";
 const ids = Array.from({ length: 10 }, (_, i) => i + 1);
 const people = Object.fromEntries(
@@ -73,3 +82,45 @@ for (const n of [6, 8, 10]) {
   assert.equal(Object.keys(view(m, 1, people).roles).length, n);
 }
 console.log("Three multiplayer game engines OK");
+
+for (const gender of ["f", "m"])
+  for (const kind of ["bottle", "arrows", "mafia"]) {
+    const r = practiceGame(kind, 42, gender, 0);
+    const bots = Object.values(r.bots);
+    assert.equal(bots.length, 9);
+    assert.equal(bots.filter((b) => b.gender === "f").length, 5);
+    assert(bots.every((b) => !("id" in b)));
+    assert.equal(new Set(r.players).size, 10);
+    let turns = 0;
+    for (let i = 0; i < 500 && r.phase !== "end" && turns < 12; i++) {
+      const nonce = r.nonce;
+      const t = r.botAt;
+      tickPractice(r, t);
+      if (nonce !== r.nonce) continue;
+      const v = view(r, 42, r.seats);
+      let value;
+      if (r.phase === "ready") value = "spin";
+      if (r.phase === "choice" && [r.turn, r.target].includes(42)) value = true;
+      if (r.phase === "select") {
+        assert.equal(Object.keys(r.actions).length, 9);
+        for (const [seat, targets] of Object.entries(r.actions)) {
+          assert.equal(targets.length, 1);
+          assert.notEqual(r.seats[seat].gender, r.seats[targets[0]].gender);
+        }
+        value = [r.players.find((x) => r.seats[x].gender !== gender)];
+      }
+      if (r.phase === "rate" && v.pair.length) value = 4;
+      if (v.acting) value = v.choices[0];
+      if (r.phase === "spin") {
+        turns++;
+        assert.notEqual(r.seats[r.turn].gender, r.seats[r.target].gender);
+      }
+      if (value !== undefined) play(r, 42, { nonce, value }, t, r.seats);
+      if (nonce === r.nonce) tickPractice(r, r.until);
+    }
+    if (kind === "bottle") assert.equal(turns, 12);
+    else assert.equal(r.phase, "end");
+    assert(!r.metrics);
+    assert(!Object.values(r.miss).some(Boolean));
+  }
+console.log("Practice tables OK");
