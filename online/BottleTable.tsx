@@ -88,7 +88,7 @@ export function BottleTable(props: Props) {
   const play = (value: string | boolean) =>
     cmd("play", { value, nonce: r.nonce });
   const angle = (x: number) => (360 * r.players.indexOf(x)) / r.players.length;
-  const turn = users[r.turn]?.name;
+
   const spinner = useRef<HTMLSpanElement>(null);
   // Sync a late join or a reopened view to the server's ongoing spin.
   useEffect(() => {
@@ -106,22 +106,8 @@ export function BottleTable(props: Props) {
     animation.currentTime = Math.max(0, 10000 - (r.until - now));
     return () => animation.cancel();
   }, [r.nonce]);
-  const label =
-    p === "wait"
-      ? "Ждём игроков"
-      : p === "ready"
-        ? ready
-          ? "Ваш ход"
-          : "Ход · " + turn
-        : p === "spin"
-          ? "Бутылочка вращается"
-          : p === "center"
-            ? "Пара выбрана"
-            : p === "choice"
-              ? "Решение пары"
-              : r.news || "Ход завершён";
   return (
-    <section className="bt-room">
+    <section className="bt-room" data-phase={p}>
       <div className="bt-bar">
         <button
           aria-label="Выйти из игры"
@@ -142,6 +128,7 @@ export function BottleTable(props: Props) {
           <small>
             {r.bots ? "С ботами" : "Комната №" + r.meta.number} · {r.meta.count}
             /{r.meta.capacity}
+            {!!r.until && <time> · {seconds} с</time>}
           </small>
         </div>
         <button
@@ -159,11 +146,11 @@ export function BottleTable(props: Props) {
             const side = pair.indexOf(x);
             const middle = centered && side >= 0;
             const sign = side === 0 ? -1 : 1;
-            let distance = 23;
+            let distance = 24;
             if (p === "result" && r.kiss) {
-              if (mutual) distance = 8.5;
+              if (mutual) distance = 11;
               else if (r.kiss[side] === true && r.kiss[1 - side] === false)
-                distance = -9;
+                distance = -5;
               else if (r.kiss[side] === false && r.kiss[1 - side] === true)
                 distance = 28;
             }
@@ -217,13 +204,6 @@ export function BottleTable(props: Props) {
           )}
           {mutual && <img className="bt-kiss" src={lips} alt="Поцелуй" />}
         </div>
-      </div>
-      <div className="bt-state">
-        <span>{label}</span>
-        {!!r.until && <time>{seconds} с</time>}
-        {r.watching && r.meta.joinable && (
-          <button onClick={() => cmd("sit")}>Занять место</button>
-        )}
       </div>
       <RoomChat {...props} />
       <dialog

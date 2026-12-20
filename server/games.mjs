@@ -268,7 +268,7 @@ export function progress(r, t, people) {
       r.actions[r.turn] && r.actions[r.target]
         ? "Взаимный поцелуй! 💞"
         : "Поцелуй не состоялся";
-    phase(r, "result", 7, t);
+    phase(r, "result", 4, t);
   } else {
     if (p === "ready" && (r.miss[r.turn] = (r.miss[r.turn] || 0) + 1) >= 3)
       r.dead.push(r.turn);

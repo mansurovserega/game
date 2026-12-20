@@ -129,7 +129,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "bottle-table-1" });
+    res.json({ ok: true, database, release: "bottle-compact-1" });
   } catch {
     res.status(503).json({ ok: false });
   }

@@ -45,7 +45,7 @@ assert.equal(view(b, b.target, people).kiss, undefined);
 send(b, b.target, false);
 assert.equal(b.news, "Поцелуй не состоялся");
 assert.deepEqual(view(b, b.target, people).kiss, [true, false]);
-assert.equal(b.until, 47998);
+assert.equal(b.until, 44998);
 const previous = b.turn;
 tick(b);
 assert.notEqual(b.turn, previous);

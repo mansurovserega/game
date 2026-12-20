@@ -1178,6 +1178,7 @@ try {
     const pages = await Promise.all(
       [11, 12, 13].map(async (i) => {
         const p = await browser.newPage({
+          hasTouch: true,
           viewport: { width: 390, height: 844 },
         });
         p.on("pageerror", (e) => errors.push(e.message));
@@ -1440,15 +1441,22 @@ try {
       current.reduce((x, y) => x + y, 0),
       1,
     );
-    await pages[current.indexOf(1)].locator(".bt-spin.ready").click();
+    const spinButton = pages[current.indexOf(1)].locator(".bt-spin.ready");
+    assert.equal(
+      await spinButton.evaluate(
+        (el) => getComputedStyle(el).webkitTapHighlightColor,
+      ),
+      "rgba(0, 0, 0, 0)",
+    );
+    await spinButton.tap();
     await Promise.all(
-      pages.map((p) => p.getByText("Бутылочка вращается").waitFor()),
+      pages.map((p) => p.locator('.bt-room[data-phase="spin"]').waitFor()),
     );
     await chat.getByLabel("Сообщение в комнату").fill("Привет за столом");
     await chat.getByLabel("Отправить в комнату").click();
     await pages[1].getByText("Привет за столом", { exact: false }).waitFor();
     await Promise.all(
-      pages.map((p) => p.getByText("Решение пары").waitFor({ timeout: 16000 })),
+      pages.map((p) => p.locator(".bt-decision").waitFor({ timeout: 16000 })),
     );
     const pair = await Promise.all(
       pages.map((p) => p.getByText("Поцеловать", { exact: true }).count()),
@@ -1459,19 +1467,21 @@ try {
     );
     const first = pages[pair.indexOf(1)],
       second = pages[pair.lastIndexOf(1)];
+    assert(
+      (await first.locator(".bt-decision button").first().boundingBox())
+        .height < 35,
+    );
     await first.screenshot({ path: ".test-bottle-pair.png" });
     await first.getByText("Поцеловать", { exact: true }).click();
     await first.getByText("Ждём выбора партнёра").waitFor();
     await second.getByText("Поцеловать", { exact: true }).click();
-    await Promise.all(
-      pages.map((p) => p.getByText("Взаимный поцелуй! 💞").waitFor()),
-    );
-    await first.locator(".bt-kiss").waitFor();
+    await Promise.all(pages.map((p) => p.locator(".bt-kiss").waitFor()));
+    assert.equal(await first.locator(".bt-state").count(), 0);
     await first.waitForTimeout(1300);
     await first.screenshot({ path: ".test-bottle-kiss.png" });
     await pages[(current.indexOf(1) + 1) % 3]
       .locator(".bt-spin.ready")
-      .waitFor({ timeout: 9000 });
+      .waitFor({ timeout: 5000 });
     assert.deepEqual(errors, []);
     console.log(
       "Three independent Edge windows: chat and a full bottle turn OK",
