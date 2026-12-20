@@ -810,6 +810,13 @@ try {
     assert(await splash.evaluate(() => performance.now() >= 1500));
     const banner = splash.locator("main .oc-home > .staff-banner:first-child");
     await banner.getByText("Глава #1", { exact: true }).waitFor();
+    await splash.locator(".oc-reward").click();
+    const calendar = splash.locator(".oc-calendar");
+    await calendar.waitFor();
+    assert.equal(
+      await calendar.evaluate((el) => getComputedStyle(el).animationName),
+      "oc-grow",
+    );
     await banner.click();
     await splash.locator(".staff-panel").waitFor();
     await splash.setViewportSize({ width: 375, height: 812 });
@@ -863,6 +870,14 @@ try {
       await splash.locator(".staff-panel nav").getByText("Главная").click();
     }
     await splash.locator(".staff-panel").getByText("‹ На главную").click();
+    assert.deepEqual(
+      await calendar.evaluate((el) => [
+        getComputedStyle(el).animationName,
+        getComputedStyle(el.querySelector("img")).animationName,
+        getComputedStyle(el, "::after").animationName,
+      ]),
+      ["none", "none", "none"],
+    );
     await splash.setViewportSize({ width: 375, height: 568 });
     await splash.waitForFunction(
       () =>

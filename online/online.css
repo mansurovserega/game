@@ -419,7 +419,9 @@ nav.oc-nav .play-tab svg {
   background: linear-gradient(115deg, #b499ff0d, #b499ff06) padding-box;
   border: 1px solid #c9b5ff0b;
   border-radius: 17px;
-  box-shadow: inset 0 0 6px #c9b5ff06, 0 0 4px #b499ff06;
+  box-shadow:
+    inset 0 0 6px #c9b5ff06,
+    0 0 4px #b499ff06;
   box-sizing: border-box;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -735,4 +737,13 @@ dialog.directory > article:after {
 .directory .channel-head button:focus-visible {
   outline: 2px solid #bda0ff;
   outline-offset: -4px;
+}
+
+.oc-calendar.reward-static,
+.oc-calendar.reward-static > div:first-child img,
+.oc-calendar.reward-static::after {
+  animation: none;
+}
+.oc-calendar.reward-static::after {
+  content: none;
 }

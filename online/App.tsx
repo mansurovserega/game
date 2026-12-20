@@ -1032,6 +1032,72 @@ function Table({
   );
 }
 
+function DailyReward({
+  claimed,
+  d,
+  cmd,
+  i,
+  rewards,
+  now,
+  streak,
+}: {
+  claimed: boolean;
+  d: number;
+  cmd: Cmd;
+  i: number;
+  rewards: number[];
+  now: number;
+  streak: number;
+}) {
+  const [collectedHere, setCollectedHere] = useState(false);
+  return !claimed ? (
+    <button
+      className="oc-card oc-reward"
+      onClick={async () => {
+        if (await cmd("claim")) setCollectedHere(true);
+      }}
+    >
+      <CalendarCheck />
+      <span>
+        Ежедневный бонус<small>Забрать награду</small>
+      </span>
+      <img src={box} />
+      <b>+{rewards[i]} OC</b>
+      <ChevronRight />
+    </button>
+  ) : (
+    <div
+      className={
+        collectedHere
+          ? "oc-card oc-calendar"
+          : "oc-card oc-calendar reward-static"
+      }
+    >
+      <div>
+        <span>
+          День {streak} из 7 · +{rewards[i]} OC
+        </span>
+        <img src={box} />
+      </div>
+      <div className="oc-week">
+        {rewards.map((v, k) => (
+          <span key={k} className={k <= i ? "taken" : ""}>
+            <small>День {k + 1}</small>
+            {k <= i ? <Check size={15} /> : <img src={coin} />}
+            {v}
+          </span>
+        ))}
+      </div>
+      <small>
+        Завтра +{rewards[(i + 1) % 7]} OC · Через{" "}
+        {new Date((d + 1) * 86400000 - 10800000 - now)
+          .toISOString()
+          .slice(11, 19)}
+      </small>
+    </div>
+  );
+}
+
 function World({
   live,
   data,
@@ -1284,44 +1350,11 @@ function World({
         ) : page === 0 ? (
           <div className="oc-home">
             {data.admin && <Banner admin={data.admin} open={() => go(14)} />}
-            {!claimed ? (
-              <button
-                className="oc-card oc-reward"
-                onClick={() => cmd("claim")}
-              >
-                <CalendarCheck />
-                <span>
-                  Ежедневный бонус<small>Забрать награду</small>
-                </span>
-                <img src={box} />
-                <b>+{rewards[i]} OC</b>
-                <ChevronRight />
-              </button>
-            ) : (
-              <div className="oc-card oc-calendar">
-                <div>
-                  <span>
-                    День {me.streak} из 7 · +{rewards[i]} OC
-                  </span>
-                  <img src={box} />
-                </div>
-                <div className="oc-week">
-                  {rewards.map((v, k) => (
-                    <span key={k} className={k <= i ? "taken" : ""}>
-                      <small>День {k + 1}</small>
-                      {k <= i ? <Check size={15} /> : <img src={coin} />}
-                      {v}
-                    </span>
-                  ))}
-                </div>
-                <small>
-                  Завтра +{rewards[(i + 1) % 7]} OC · Через{" "}
-                  {new Date((d + 1) * 86400000 - 10800000 - now)
-                    .toISOString()
-                    .slice(11, 19)}
-                </small>
-              </div>
-            )}
+            <DailyReward
+              key={d}
+              {...{ claimed, d, cmd, i, rewards, now }}
+              streak={me.streak}
+            />
             {!!me.tutorial && (
               <section className="welcome">
                 <small>Знакомство с Орбитой · {step + 1}/3</small>
