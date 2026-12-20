@@ -57,6 +57,13 @@ export async function olderAudit(id, b) {
     b.before,
   );
 }
+function muteTerm(minutes) {
+  if (!minutes) return "бессрочно";
+  if (minutes === 43200) return "на 1 месяц";
+  if (minutes % 1440 === 0) return "на " + minutes / 1440 + " дн.";
+  if (minutes % 60 === 0) return "на " + minutes / 60 + " ч";
+  return "на " + minutes + " мин";
+}
 export async function adminState(viewers = []) {
   const now = Date.now();
   const [staff, restrictions] = await Promise.all([
@@ -119,7 +126,18 @@ export async function adminState(viewers = []) {
       });
   }
   const access = (id, review) => {
-    const mine = restrictions.filter((x) => x.target === id);
+    const mine = restrictions
+      .filter((x) => x.target === id)
+      .map((x) => {
+        if (x.kind !== "mute") return x;
+        const { actor, ...penalty } = x;
+        return {
+          ...penalty,
+          term: muteTerm(
+            x.expires === 8640000000000000 ? 0 : (x.expires - x.stamp) / 60000,
+          ),
+        };
+      });
     const s = roles.get(id);
     if (!active(s, now)) return { admin: null, restrictions: mine };
     const extra = records.get(review);
@@ -489,7 +507,7 @@ export async function manage(
           "Запрет уже действует",
         );
         await run(
-          "INSERT INTO orbita.restrictions VALUES(?,?,?,?,?,?,?,?)",
+          "INSERT INTO orbita.restrictions(id,actor,target,kind,topic,expires,reason,stamp) VALUES(?,?,?,?,?,?,?,?)",
           randomUUID(),
           id,
           target,
@@ -592,6 +610,36 @@ export async function manage(
           reason,
           now,
         );
+        if (action === "mute" && topic >= 0) {
+          const { name } = await one(
+            "SELECT name FROM orbita.account WHERE id=?",
+            target,
+          );
+          const body =
+            name +
+            " получил мут " +
+            muteTerm(minutes) +
+            " от модератора #" +
+            s.number +
+            " по причине «" +
+            reason +
+            "»";
+          if (topic === 0)
+            await run(
+              "INSERT INTO orbita.messages(sender,body,stamp,is_notice) VALUES(?,?,?,1)",
+              target,
+              body,
+              now,
+            );
+          else
+            await run(
+              "INSERT INTO orbita.topic_messages(topic,sender,body,stamp,is_notice) VALUES(?,?,?,?,1)",
+              topic,
+              target,
+              body,
+              now,
+            );
+        }
         detail =
           (topics[topic] || "Все") +
           " · " +

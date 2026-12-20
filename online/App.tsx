@@ -56,6 +56,7 @@ type User = {
   created: number;
 };
 type Message = {
+  is_notice?: number;
   id: number;
   reply_to?: number;
   sender: number;
@@ -569,6 +570,15 @@ function Chat({
       <div ref={ref}>
         {!items.length && <p>Здесь пока нет сообщений</p>}
         {items.map((m) => {
+          if (m.is_notice)
+            return (
+              <div key={m.id}>
+                <div className="chat-line mute-announcement">
+                  <span className="message-text">{m.body}</span>
+                  <time>{chatTime.format(m.stamp)}</time>
+                </div>
+              </div>
+            );
           const line = (
             <>
               <span className="message-text">
@@ -1213,6 +1223,40 @@ function DailyReward({
   );
 }
 
+function MuteNotice({ data, cmd }: { data: State; cmd: Cmd }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const mute = data.restrictions.find(
+    (p) => p.kind === "mute" && !p.notice_seen && p.expires > data.now,
+  );
+  useEffect(() => {
+    const el = dialog.current;
+    if (!el) return;
+    el.showModal();
+    return () => el.close();
+  }, [mute?.id]);
+  if (!mute) return null;
+  return (
+    <dialog
+      ref={dialog}
+      className="chat-actions mute-notice"
+      aria-label="Вам выдан мут"
+      onCancel={(e) => e.preventDefault()}
+    >
+      <article>
+        <b>Вам выдан мут {mute.term}</b>
+        <p>
+          {mute.topic === -1
+            ? "Все чаты"
+            : "Чат «" + data.topics[mute.topic] + "»"}
+        </p>
+        <p>Причина — {mute.reason}</p>
+        <button onClick={() => cmd("muteSeen", { key: mute.id })}>
+          Понятно
+        </button>
+      </article>
+    </dialog>
+  );
+}
 function World({
   live,
   data,
@@ -1434,6 +1478,7 @@ function World({
           </button>
         ))}
       </nav>
+      <MuteNotice data={data} cmd={cmd} />
       <main key={page}>
         {room &&
           page !== 14 &&

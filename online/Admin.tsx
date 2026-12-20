@@ -74,6 +74,8 @@ type Staff = {
   is_founder: number;
 };
 export type Penalty = {
+  notice_seen?: number;
+  term?: string;
   id: string;
   target: number;
   kind: string;

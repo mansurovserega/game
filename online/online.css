@@ -768,3 +768,16 @@ dialog.directory > article:after {
   min-height: 64px;
   font-size: 16px;
 }
+
+.chat-screen .talk .mute-announcement {
+  color: #ffceac;
+  border-color: #ffbc812b;
+  background: #ffad7110;
+  overflow-wrap: anywhere;
+}
+.mute-notice::backdrop {
+  background: #090617b8;
+}
+.mute-notice article > button {
+  background: #7135bd;
+}

@@ -618,6 +618,41 @@ try {
     2,
   );
 
+  await act(chief, "admin", {
+    action: "mute",
+    topic: 7,
+    target: writer.s.me.id,
+    minutes: 4320,
+    reason: "Флуд",
+  });
+  await wait(
+    () => writer.s.feed?.at(-1)?.is_notice && writer.s.restrictions.length,
+  );
+  const scopedMute = writer.s.restrictions[0];
+  assert.equal(scopedMute.term, "на 3 дн.");
+  assert.equal(scopedMute.actor, undefined);
+  assert.equal(
+    writer.s.feed.at(-1).body,
+    writer.s.users[writer.s.me.id].name +
+      " получил мут на 3 дн. от модератора #" +
+      chief.s.admin.number +
+      " по причине «Флуд»",
+  );
+  assert(!writer.s.messages.some((m) => m.is_notice));
+  await act(chief, "muteSeen", { key: scopedMute.id });
+  await act(writer, "topic", { topic: 6 });
+  await wait(() => writer.s.topic === 6);
+  assert(!writer.s.feed.some((m) => m.is_notice));
+  assert.equal(writer.s.restrictions[0].notice_seen, 0);
+  await act(writer, "muteSeen", { key: scopedMute.id });
+  await wait(() => writer.s.restrictions[0].notice_seen === 1);
+  await act(chief, "admin", {
+    action: "revoke",
+    key: scopedMute.id,
+    reason: "Проверка",
+  });
+  await wait(() => !writer.s.restrictions.length);
+  await act(writer, "topic", { topic: 7 });
   const last = chief.s.admin.history.at(-1),
     page = { type: "olderAudit", stamp: last.stamp, before: last.id };
   const older = await chief.emitWithAck("command", page);
@@ -1041,6 +1076,21 @@ try {
     await punishment.getByText("Удалить сообщение", { exact: true }).click();
     await punishment.getByText("Да", { exact: true }).click();
     await ownPost.waitFor({ state: "detached" });
+    const announcement = splash.locator(".mute-announcement .message-text");
+    await announcement.waitFor();
+    assert.equal(
+      await announcement.innerText(),
+      "Тест запуска получил мут на 5 мин от модератора #1 по причине «Флуд»",
+    );
+    await splash.goto(firstLaunch);
+    const notice = splash.locator(".mute-notice");
+    await notice.getByText("Вам выдан мут на 5 мин").waitFor();
+    await notice.getByText("Причина — Флуд").waitFor();
+    await notice.getByText("Понятно").click();
+    await notice.waitFor({ state: "detached" });
+    await splash.reload();
+    await splash.locator("main .oc-home").waitFor();
+    assert.equal(await notice.count(), 0);
     await splash.close();
     console.log(
       "Launch: retry, maintenance, slow network, VK onboarding and returning user, resume OK",

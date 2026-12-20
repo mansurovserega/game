@@ -120,7 +120,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "chat-delete-confirm-1" });
+    res.json({ ok: true, database, release: "mute-notices-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -473,7 +473,7 @@ function broadcast() {
                 topic,
                 (
                   await all(
-                    "SELECT id,sender,body,stamp,reply_to FROM orbita.topic_messages t WHERE topic=? AND NOT EXISTS(SELECT 1 FROM orbita.hidden_posts h WHERE h.topic=t.topic AND h.message_id=t.id) ORDER BY id DESC LIMIT 50",
+                    "SELECT id,sender,body,stamp,reply_to,is_notice FROM orbita.topic_messages t WHERE topic=? AND NOT EXISTS(SELECT 1 FROM orbita.hidden_posts h WHERE h.topic=t.topic AND h.message_id=t.id) ORDER BY id DESC LIMIT 50",
                     topic,
                   )
                 ).reverse(),
@@ -544,19 +544,21 @@ async function publicMessage(topic, messageId) {
   check(Number.isSafeInteger(messageId) && messageId > 0);
   const original = topic
     ? await one(
-        "SELECT sender,body FROM orbita.topic_messages WHERE id=? AND topic=?",
+        "SELECT sender,body,is_notice FROM orbita.topic_messages WHERE id=? AND topic=?",
         messageId,
         topic,
       )
     : await one(
-        "SELECT sender,body FROM orbita.messages WHERE id=? AND recipient IS NULL",
+        "SELECT sender,body,is_notice FROM orbita.messages WHERE id=? AND recipient IS NULL",
         messageId,
       );
   check(original, "Сообщение недоступно");
   return original;
 }
 async function publicAuthor(topic, messageId) {
-  return (await publicMessage(topic, messageId)).sender;
+  const post = await publicMessage(topic, messageId);
+  check(!post.is_notice, "Системное сообщение");
+  return post.sender;
 }
 async function command(c, b) {
   const id = c.data.uid,
@@ -714,7 +716,7 @@ async function command(c, b) {
       check(
         b.field === "last_read" && c.data.inChat && b.topic === c.data.topic,
       );
-      await publicAuthor(b.topic, b.value);
+      await publicMessage(b.topic, b.value);
       await run(
         "INSERT INTO orbita.chat_prefs(uid,topic,last_read) VALUES(?,?,?) ON CONFLICT(uid,topic) DO UPDATE SET last_read=excluded.last_read WHERE chat_prefs.last_read<excluded.last_read",
         id,
@@ -815,6 +817,14 @@ async function command(c, b) {
         "UPDATE orbita.messages SET seen=1 WHERE recipient=? AND sender=?",
         id,
         other,
+      );
+      break;
+    case "muteSeen":
+      check(typeof b.key === "string" && b.key.length <= 64);
+      await run(
+        "UPDATE orbita.restrictions SET notice_seen=1 WHERE id=? AND target=? AND kind='mute'",
+        b.key,
+        id,
       );
       break;
     case "seen":

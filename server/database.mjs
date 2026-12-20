@@ -160,6 +160,25 @@ await tx(async () => {
     );
   }
 });
+await tx(async () => {
+  if (
+    !(
+      await run(
+        "INSERT INTO orbita.chat_migrations VALUES('mute-notices-v1') ON CONFLICT DO NOTHING",
+      )
+    ).changes
+  )
+    return;
+  await run(
+    "ALTER TABLE orbita.messages ADD COLUMN is_notice INTEGER NOT NULL DEFAULT 0",
+  );
+  await run(
+    "ALTER TABLE orbita.topic_messages ADD COLUMN is_notice INTEGER NOT NULL DEFAULT 0",
+  );
+  await run(
+    "ALTER TABLE orbita.restrictions ADD COLUMN notice_seen INTEGER NOT NULL DEFAULT 0",
+  );
+});
 let tail = Promise.resolve();
 export function serial(f) {
   const result = tail.then(() => context.exit(f));
