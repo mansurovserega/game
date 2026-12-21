@@ -555,7 +555,11 @@ nav.oc-nav .play-tab svg {
   padding: 10px 0;
   color: #cca7ff;
 }
-header.oc-head button.wallet:first-child {
+header.oc-head button.wallet {
+  width: auto;
+  flex: none;
+  border: none;
+  background: none;
   font: inherit;
   font-weight: 800;
   font-size: clamp(14px, 4.4vw, 17px);

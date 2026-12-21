@@ -26,7 +26,11 @@ export function AvatarGallery({
         aria-label="Увеличить аватар"
         onClick={() => {
           select(0);
-          dialog.current?.showModal();
+          const viewer = dialog.current;
+          if (!viewer) return;
+          viewer.setAttribute("autofocus", "");
+          viewer.showModal();
+          viewer.focus({ preventScroll: true });
         }}
       >
         {children}
@@ -34,10 +38,10 @@ export function AvatarGallery({
       <dialog ref={dialog} className="avatar-gallery" aria-label="Фотографии">
         <button
           className="gallery-back"
+          aria-label="Назад"
           onClick={() => dialog.current?.close()}
         >
           <ArrowLeft size={21} />
-          Назад
         </button>
         {multiple && (
           <span>

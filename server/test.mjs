@@ -1569,8 +1569,25 @@ try {
         await p.getByText("Ждём других", { exact: true }).waitFor();
         await p.locator(".bt-seat").first().tap();
         await p.locator(".visitor h2").getByText("Игрок 11").waitFor();
+        const wallet = p.locator(".oc-head .wallet");
+        assert(
+          await wallet.evaluate(
+            (el) =>
+              getComputedStyle(el).whiteSpace === "nowrap" &&
+              el.scrollWidth <= el.clientWidth &&
+              el.scrollHeight <= el.clientHeight &&
+              el.getBoundingClientRect().right <=
+                el.nextElementSibling.getBoundingClientRect().left,
+          ),
+        );
+        await p.screenshot({ path: ".test-wallet.png" });
         await p.getByLabel("Увеличить аватар").tap();
         const photo = p.locator(".avatar-gallery");
+        assert(await photo.evaluate((el) => document.activeElement === el));
+        const backArrow = photo.getByRole("button", { name: "Назад" });
+        assert.equal(await backArrow.innerText(), "");
+        assert.equal(await backArrow.locator("svg").count(), 1);
+        await p.screenshot({ path: ".test-gallery-arrow.png" });
         assert.deepEqual(await photo.boundingBox(), {
           x: 0,
           y: 0,

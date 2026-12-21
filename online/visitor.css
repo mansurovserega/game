@@ -218,3 +218,23 @@ dialog.avatar-gallery .gallery-back,
   right: 12px;
   pointer-events: none;
 }
+
+dialog.avatar-gallery:focus,
+.avatar-gallery .gallery-back:focus:not(:focus-visible) {
+  outline: none;
+}
+dialog.avatar-gallery .gallery-back {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  background: transparent;
+}
+.gallery-back svg {
+  filter: drop-shadow(0 1px 3px #000);
+}
+.avatar-gallery .gallery-back:focus-visible {
+  outline: 2px solid #bda0ff;
+  outline-offset: -2px;
+}
