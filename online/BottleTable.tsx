@@ -9,6 +9,7 @@ import {
 import { ArrowLeft, EllipsisVertical, X, Crown } from "lucide-react";
 import lips from "@lobehub/fluent-emoji-3d/assets/1f48b.webp";
 import type { Room, Seat, Cmd, State } from "./App";
+import { AvatarGallery } from "./AvatarGallery";
 import { Tools } from "./Lobby";
 import { TableSurface, CrystalBottle } from "./BottleArt";
 
@@ -20,6 +21,7 @@ type Props = {
   cmd: Cmd;
   face: (seat: Seat, n: number) => ReactNode;
   chat: ReactNode;
+  visit: (id: number) => void;
 };
 function KissArrows({
   choices,
@@ -55,6 +57,8 @@ function KissArrows({
 export function BottleTable(props: Props) {
   const { room: r, users, data, now, cmd, face } = props;
   const [tab, setTab] = useState("");
+  const [bot, setBot] = useState<number | null>(null);
+  const card = useRef<HTMLDialogElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
   const id = data.me.id,
     p = r.phase;
@@ -149,7 +153,16 @@ export function BottleTable(props: Props) {
             }
             const current = x === r.turn && !centered;
             return (
-              <div
+              <button
+                type="button"
+                aria-label={"Профиль " + users[x].name}
+                onClick={() => {
+                  if (x > 0) props.visit(x);
+                  else {
+                    setBot(x);
+                    card.current?.showModal();
+                  }
+                }}
                 className={
                   "bt-seat" +
                   (middle ? " paired" : "") +
@@ -172,7 +185,7 @@ export function BottleTable(props: Props) {
                 {face(users[x], 72)}
                 {current && <Crown size={18} fill="#ffb234" />}
                 <small>{x === id ? "Вы" : users[x].name}</small>
-              </div>
+              </button>
             );
           })}
           <button
@@ -186,6 +199,7 @@ export function BottleTable(props: Props) {
               <CrystalBottle />
             </span>
           </button>
+          {p === "wait" && <span className="bt-hint">Ждём других</span>}
           {ready && <span className="bt-hint">Покрути меня</span>}
           {p === "choice" && (
             <div className="bt-decision">
@@ -213,6 +227,29 @@ export function BottleTable(props: Props) {
         </div>
       </div>
       {props.chat}
+      <dialog
+        ref={card}
+        className="bt-bot-card"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) card.current?.close();
+        }}
+      >
+        {bot !== null && users[bot] && (
+          <div>
+            <button
+              aria-label="Назад к столу"
+              onClick={() => card.current?.close()}
+            >
+              <ArrowLeft />
+            </button>
+            <AvatarGallery fallback={face(users[bot], 512)}>
+              {face(users[bot], 116)}
+            </AvatarGallery>
+            <h2>{users[bot].name}</h2>
+            <small>Бот</small>
+          </div>
+        )}
+      </dialog>
       <dialog
         className="bt-menu"
         ref={menu}

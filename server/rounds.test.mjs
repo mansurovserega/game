@@ -22,6 +22,19 @@ const room = (kind, n) => {
 const send = (r, id, value) =>
   play(r, id, { value, nonce: r.nonce }, r.until ? r.until - 1 : 0, people);
 const tick = (r) => progress(r, r.until, people);
+for (const order of [
+  [1, 3, 5, 2, 4],
+  [2, 4, 6, 1, 3],
+  [1, 2, 3, 4],
+]) {
+  const waiting = create("bottle", 0);
+  for (const id of order.slice(0, -1)) join(waiting, id, people, 0);
+  assert.equal(waiting.phase, "wait");
+  assert(!view(waiting, order[0], people).canStart);
+  assert.throws(() => send(waiting, order[0], "start"));
+  join(waiting, order.at(-1), people, 0);
+  assert.equal(waiting.phase, "ready");
+}
 const b = room("bottle", 6);
 assert.equal(b.players.length, 6);
 assert.throws(() =>

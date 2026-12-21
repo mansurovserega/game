@@ -976,7 +976,7 @@ function Table({
     const admin = data.admin;
     return (
       <BottleTable
-        {...{ data, cmd, now, users, face }}
+        {...{ data, cmd, now, users, face, visit }}
         room={r}
         chat={
           <Chat
@@ -1161,9 +1161,7 @@ function Table({
                 ? r.meta.owner
                   ? "Для старта нужно игроков: " + r.meta.capacity
                   : "Для старта нужно 6, 8 или 10 игроков."
-                : r.kind === "arrows"
-                  ? "Нужно 5 девушек и 5 парней."
-                  : "От 3 участников, нужны обе стороны."}
+                : "Нужно 5 девушек и 5 парней."}
             </p>
             {r.canStart && (!r.meta.manual || r.meta.owner === id) && (
               <button className="primary" onClick={() => play("start")}>

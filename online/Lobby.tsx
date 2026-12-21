@@ -308,7 +308,7 @@ export function Lobby({
             onChange={(e) => U(e.target.value)}
           >
             <option value="all">Все стадии</option>
-            <option value="wait">Ожидание</option>
+            <option value="wait">{bottle ? "Ждём других" : "Ожидание"}</option>
             <option value="playing">В игре</option>
           </select>
           {!list.length && <p>Подходящих комнат пока нет.</p>}
@@ -325,7 +325,7 @@ export function Lobby({
                     : x.owner
                       ? labels[modes.indexOf(x.mode)]
                       : "Общая"}{" "}
-                · {x.state}
+                · {bottle && x.state === "Ожидание" ? "Ждём других" : x.state}
               </small>
               <p>
                 {x.count}/{x.capacity} игроков · {x.watchers} зрителей{" "}

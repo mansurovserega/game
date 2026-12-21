@@ -207,6 +207,9 @@ try {
   await act(owner, "close");
   await wait(() => !guest.s.room && !owner.s.room);
   for (const x of [a, b, c]) await act(x, "join", { kind: "bottle" });
+  await wait(() => a.s.room?.players.length === 3);
+  assert.equal(a.s.room.phase, "wait");
+  await act(users[3], "join", { kind: "bottle" });
   await wait(() => a.s.room?.phase === "ready");
   for (let i = 1; i <= 5; i++)
     await act(a, "roomChat", { room: a.s.room.id, body: "Тест " + i });
@@ -228,7 +231,7 @@ try {
   await act(spin, "play", { nonce: a.s.room.nonce, value: "spin" });
   await wait(() => b.s.room?.phase === "spin");
   assert.equal(b.s.room.target, a.s.room.target);
-  for (const x of [a, b, c]) await act(x, "leave");
+  for (const x of users.slice(0, 4)) await act(x, "leave");
   for (const x of users) await act(x, "join", { kind: "arrows" });
   await wait(() => a.s.room?.phase === "select");
   for (const x of users)
@@ -1069,6 +1072,11 @@ try {
       if (game === "Бутылочка") {
         await splash.setViewportSize({ width: 390, height: 844 });
         await splash.screenshot({ path: ".test-bottle-ten.png" });
+        await table.locator(".bt-seat").nth(1).click();
+        const bot = table.locator(".bt-bot-card");
+        await bot.getByLabel("Увеличить аватар").click();
+        await bot.locator(".gallery-back").click();
+        await bot.getByLabel("Назад к столу").click();
         const composer = table.getByLabel("Сообщение в комнату");
         await composer.focus();
         const board = table.locator(".bt-board");
@@ -1151,6 +1159,13 @@ try {
     ).setFiles({ name: "image.png", mimeType: "image/png", buffer: image });
     await splash.getByText("Применить", { exact: true }).click();
     await splash.locator(".owner-tile img").first().waitFor();
+    const secondPhoto = splash.waitForEvent("filechooser");
+    await splash.locator(".owner-tile").nth(1).click();
+    await (
+      await secondPhoto
+    ).setFiles({ name: "second.png", mimeType: "image/png", buffer: image });
+    await splash.getByText("Применить", { exact: true }).click();
+    await splash.locator(".owner-tile img").nth(1).waitFor();
     await splash.getByLabel("Город проживания").fill("Павло");
     await splash
       .locator(".owner-cities button")
@@ -1163,6 +1178,14 @@ try {
       .getByText(/Павлодар/)
       .waitFor();
     assert.equal(await splash.locator("main").evaluate((n) => n.scrollTop), 0);
+    await splash.getByLabel("Увеличить аватар").click();
+    const gallery = splash.locator(".avatar-gallery");
+    await gallery.getByText("1 / 2").waitFor();
+    await gallery.locator(".gallery-image img").click();
+    await gallery.getByText("2 / 2").waitFor();
+    await gallery.locator(".gallery-image img").click();
+    await gallery.getByText("1 / 2").waitFor();
+    await gallery.locator(".gallery-back").click();
     await splash.screenshot({ path: ".test-own.png" });
     assert.equal(await splash.locator("#launch").count(), 0);
     await splash.reload();
@@ -1289,7 +1312,7 @@ try {
       "Launch: retry, maintenance, slow network, VK onboarding and returning user, resume OK",
     );
     const pages = await Promise.all(
-      [11, 12, 13].map(async (i) => {
+      [11, 12, 13, 14].map(async (i) => {
         const p = await browser.newPage({
           hasTouch: true,
           viewport: { width: 390, height: 844 },
@@ -1542,6 +1565,23 @@ try {
       assert.equal(await p.locator(".talk").count(), 0);
       await p.getByText("Быстрая игра").click();
       await p.locator(".bt-room").waitFor();
+      if (p === pages[2]) {
+        await p.getByText("Ждём других", { exact: true }).waitFor();
+        await p.locator(".bt-seat").first().tap();
+        await p.locator(".visitor h2").getByText("Игрок 11").waitFor();
+        await p.getByLabel("Увеличить аватар").tap();
+        const photo = p.locator(".avatar-gallery");
+        assert.deepEqual(await photo.boundingBox(), {
+          x: 0,
+          y: 0,
+          width: 390,
+          height: 844,
+        });
+        await photo.locator(".gallery-back").tap();
+        await p.locator(".visitor h2").waitFor();
+        await p.getByLabel("Вернуться в игру").tap();
+        await p.locator(".bt-room").waitFor();
+      }
     }
     await Promise.all(
       pages.map((p) => p.locator(".bt-seat.current").waitFor()),
@@ -1636,12 +1676,12 @@ try {
     assert((await spacing()) > together * 1.7);
     await first.waitForTimeout(260);
     await first.screenshot({ path: ".test-bottle-arrows.png" });
-    await pages[(current.indexOf(1) + 1) % 3]
+    await pages[(current.indexOf(1) + 1) % pages.length]
       .locator(".bt-spin.ready")
       .waitFor({ timeout: 5000 });
     assert.deepEqual(errors, []);
     console.log(
-      "Three independent Edge windows: chat and a full bottle turn OK",
+      "Four independent Edge windows: chat and a full bottle turn OK",
     );
   }
 } finally {

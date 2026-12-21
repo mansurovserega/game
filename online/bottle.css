@@ -105,7 +105,13 @@
     top 0.82s ease,
     width 0.7s ease,
     opacity 0.5s;
-  pointer-events: none;
+  padding: 0;
+  background: none;
+  border-radius: 50%;
+  -webkit-tap-highlight-color: transparent;
+}
+.bt-seat:hover {
+  transform: translate(-50%, -50%);
 }
 .bt-seat:before {
   content: "";
@@ -496,4 +502,23 @@
 }
 .bt-scene:has(.paired) .bt-seat:not(.paired) {
   filter: blur(1px);
+}
+
+.bt-bot-card {
+  text-align: center;
+  width: min(320px, 90vw);
+  background: linear-gradient(#392057, #171024);
+}
+.bt-bot-card .visitor-face {
+  border-radius: 50%;
+  padding: 0;
+  display: flex;
+  margin: 0 auto;
+}
+.bt-bot-card div > button:first-child {
+  display: flex;
+  padding: 8px;
+}
+.bt-bot-card h2 {
+  margin: 12px 0 3px;
 }

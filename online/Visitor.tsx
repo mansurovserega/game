@@ -1,3 +1,4 @@
+import { AvatarGallery } from "./AvatarGallery";
 import { Owner, ownerSections, coverStyle, type Personal } from "./Owner";
 import { useState, useRef, useEffect } from "react";
 import { EllipsisVertical, MessageCircle, UserPlus, Heart } from "lucide-react";
@@ -64,8 +65,7 @@ const plural = (n: number, forms: string[]) =>
         : 2
   ];
 export function Visitor({ data, who, go, open, cmd, face, logout }: Props) {
-  const [section, S] = useState(0),
-    [index, I] = useState(0);
+  const [section, S] = useState(0);
   const u = data.users[who],
     me = data.me.id,
     p = data.profile,
@@ -163,17 +163,13 @@ export function Visitor({ data, who, go, open, cmd, face, logout }: Props) {
           <EllipsisVertical />
         </button>
       </div>
-      <button
-        className="visitor-face"
-        aria-label="Увеличить аватар"
-        onClick={() => {
-          I(0);
-          show("photo");
-        }}
+      <AvatarGallery
+        sources={photos.map((x) => "/api/photo/" + x.pic)}
+        fallback={avatar(who, 720)}
       >
         {avatar(who, 116)}
         {online && <i />}
-      </button>
+      </AvatarGallery>
       <h2 style={{ color: u.color || "#e3e2f2" }}>{u.name}</h2>
       {(p.age || u.city) && (
         <div>
@@ -259,33 +255,7 @@ export function Visitor({ data, who, go, open, cmd, face, logout }: Props) {
         }}
       >
         <article>
-          {mode === "photo" ? (
-            photos.length ? (
-              <>
-                <img
-                  style={{ width: "100%", borderRadius: 14 }}
-                  src={"/api/photo/" + (photos[index] || photos[0]).pic}
-                />
-                {photos.length > 1 && (
-                  <div>
-                    <button
-                      onClick={() =>
-                        I((index + photos.length - 1) % photos.length)
-                      }
-                    >
-                      ‹ Назад
-                    </button>{" "}
-                    {index + 1} / {photos.length}{" "}
-                    <button onClick={() => I((index + 1) % photos.length)}>
-                      Далее ›
-                    </button>
-                  </div>
-                )}
-              </>
-            ) : (
-              avatar(who, 300)
-            )
-          ) : mode === "menu" && mine ? (
+          {mode === "menu" && mine ? (
             ownerSections.map((title, i) => (
               <button
                 key={title}
@@ -439,12 +409,8 @@ export function Visitor({ data, who, go, open, cmd, face, logout }: Props) {
             </>
           )}
           {notice && <p role="alert">{notice}</p>}
-          <button
-            onClick={() =>
-              mode === "photo" || mode === "menu" ? close() : show("menu")
-            }
-          >
-            {mode === "menu" || mode === "photo" ? "Закрыть" : "Отмена"}
+          <button onClick={() => (mode === "menu" ? close() : show("menu"))}>
+            {mode === "menu" ? "Закрыть" : "Отмена"}
           </button>
         </article>
       </dialog>

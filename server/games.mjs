@@ -53,8 +53,9 @@ export function join(r, id, people, t) {
   r.players.push(id);
   if (
     r.phase === "wait" &&
-    ((r.players.length === (r.meta?.capacity ?? 10) && !r.meta?.manual) ||
-      (r.kind === "bottle" && canStart(r, people)))
+    (r.kind === "bottle"
+      ? canStart(r, people)
+      : r.players.length === (r.meta?.capacity ?? 10) && !r.meta?.manual)
   )
     start(r, t, people);
 }
@@ -62,10 +63,12 @@ export function canStart(r, people) {
   const n = r.players.length;
   if (r.kind === "mafia")
     return r.meta?.owner ? n === r.meta.capacity : [6, 8, 10].includes(n);
-  return (
-    (r.kind === "arrows" ? n === 10 : n >= 3) &&
-    new Set(r.players.map((x) => people[x].gender)).size === 2
-  );
+  if (r.kind === "bottle")
+    return ["m", "f"].every(
+      (gender) =>
+        r.players.filter((x) => people[x].gender === gender).length >= 2,
+    );
+  return n === 10 && new Set(r.players.map((x) => people[x].gender)).size === 2;
 }
 function start(r, t, people) {
   if (r.kind === "bottle") {
