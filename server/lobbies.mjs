@@ -175,10 +175,17 @@ export async function directory({
     for (const x of r.players)
       if (!r.left.includes(x) && (r.kind !== "bottle" || !r.dead.includes(x)))
         join(next, x, u, now);
+    if (r.lastTable)
+      next.lastTable = Object.fromEntries(
+        next.players
+          .filter((x) => r.lastTable[x])
+          .map((x) => [x, r.lastTable[x]]),
+      );
     if (next.players.length && r.roomChat) next.roomChat = r.roomChat;
     await save(next);
   }
   async function exit(r, id, t) {
+    if (r.lastTable) delete r.lastTable[id];
     if (r.spectators.includes(id))
       r.spectators = r.spectators.filter((x) => x !== id);
     else leave(r, id, t, await people());
@@ -222,7 +229,12 @@ export async function directory({
           ),
       );
       check(candidates.length, "Нет других свободных столов с игроками");
-      const dest = candidates[randomInt(candidates.length)];
+      const alternatives = candidates.filter(
+        (table) => table.id !== r.lastTable?.[id],
+      );
+      const pool = alternatives.length ? alternatives : candidates;
+      const dest = pool[randomInt(pool.length)];
+      (dest.lastTable ??= {})[id] = r.id;
       await exit(r, id, now);
       join(dest, id, u, now);
       await save(dest);

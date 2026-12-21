@@ -500,3 +500,33 @@
 .ax .asleep img.avatar {
   filter: grayscale(1) brightness(0.55);
 }
+
+.ax-duo > b,
+.ax-orbit b {
+  pointer-events: none;
+}
+.ax-rated {
+  display: flex;
+  max-width: 100%;
+  gap: 8px;
+  justify-content: center;
+}
+.ax .ax-rated button {
+  min-width: 0;
+  max-width: 17cqw;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  background: none;
+  border: 0;
+}
+.ax .ax-rated img.avatar {
+  display: block;
+  position: static;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  margin: auto;
+}

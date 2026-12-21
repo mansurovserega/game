@@ -228,9 +228,21 @@ try {
       guest.s.room?.players.includes(c.s.me.id),
   );
   assert((await c.emitWithAck("command", switchRequest)).error);
+  const third = a.s.rooms.find(
+    (x) =>
+      x.kind === "bottle" && x.id !== original && x.id !== second && !x.owner,
+  ).id;
+  await act(owner, "join", { kind: "bottle", room: third });
   await act(c, "switchTable", { room: second });
-  await wait(() => c.s.room?.id === original && a.s.room.players.length === 3);
+  await wait(() => c.s.room?.id === third);
   await act(guest, "leave");
+  await act(c, "switchTable", { room: third });
+  await wait(() => c.s.room?.id === original);
+  await act(c, "switchTable", { room: original });
+  await wait(() => c.s.room?.id === third);
+  await act(c, "switchTable", { room: third });
+  await wait(() => c.s.room?.id === original && a.s.room.players.length === 3);
+  await act(owner, "leave");
   await act(users[3], "join", { kind: "bottle" });
   await wait(() => a.s.room?.phase === "ready");
   for (let i = 1; i <= 5; i++)
@@ -295,6 +307,11 @@ try {
   await wait(() => a.s.room?.phase === "scores");
   assert.deepEqual(a.s.room.ratings[to], [5, 1]);
   const priorRound = a.s.room.id;
+  await act(a, "reviewArrows", { room: priorRound, review: true });
+  await act(a, "location", { visiting: to });
+  await wait(() => a.s.room?.phase === "paused" && a.s.profile?.id === to);
+  await act(a, "location", { visiting: 0 });
+  await act(a, "reviewArrows", { room: a.s.room.id, review: false });
 
   await wait(() => a.s.room?.phase === "select" && a.s.room.id !== priorRound);
   assert.equal(a.s.room.players.length, 10);

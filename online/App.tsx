@@ -1354,7 +1354,7 @@ function World({
     document.querySelector("#root > main")?.scrollTo(0, 0);
   };
   useEffect(() => {
-    if (room) go(1);
+    if (room && !(room.phase === "paused" && (page === 8 || page === 3))) go(1);
     if (queue) setHall(null);
   }, [room?.id]);
   useEffect(() => {

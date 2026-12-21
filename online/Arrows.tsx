@@ -355,17 +355,40 @@ export function Arrows({
       </div>
     );
   }
-  function portrait(x: number, sleep = false) {
+  function openProfile(x: number) {
+    if (x < 0) {
+      setBot(x);
+      return;
+    }
+    // The clock keeps running. Hold the next search in the results view.
+    if (!r.bots && !paused && !review)
+      cmd("reviewArrows", { room: r.id, review: true });
+    visit(x);
+  }
+  function portrait(x: number, sleep = false, clickable = false) {
     const u = users[x];
-    return (
-      <div className={"ax-photo" + (sleep ? " asleep" : "")}>
+    const className = "ax-photo" + (sleep ? " asleep" : "");
+    const content = (
+      <>
         {face(u, 360)}
         <strong style={{ color: ink(u) }}>
           {sleep ? "💤 " : ""}
           {x === id ? "Вы" : u.name}
           <small>{[u.flag, u.city, u.age].filter(Boolean).join(" ")}</small>
         </strong>
-      </div>
+      </>
+    );
+    return clickable ? (
+      <button
+        type="button"
+        className={className}
+        aria-label={"Профиль · " + u.name}
+        onClick={() => openProfile(x)}
+      >
+        {content}
+      </button>
+    ) : (
+      <div className={className}>{content}</div>
     );
   }
   const result = ratings[other];
@@ -453,6 +476,20 @@ export function Arrows({
             Оценка {r.index + 1} из {matches.length}
           </b>
           {portrait(other)}
+          {r.index > 0 && (
+            <div className="ax-rated">
+              {matches.slice(0, r.index).map((x) => (
+                <button
+                  key={x}
+                  onClick={() => openProfile(x)}
+                  style={{ color: ink(users[x]) }}
+                >
+                  {face(users[x], 34)}
+                  {users[x].name}
+                </button>
+              ))}
+            </div>
+          )}
           <div>Насколько сильна ваша симпатия?</div>
           <div className="ax-stars">
             {[1, 2, 3, 4, 5].map((v) => (
@@ -473,7 +510,7 @@ export function Arrows({
           <h2>+{points(result[1]) === "—" ? 0 : points(result[1])} симпатии</h2>
           <div className="ax-duo">
             {portrait(id, result[0] === null)}
-            {portrait(other, result[1] === null)}
+            {portrait(other, result[1] === null, true)}
             {result.map(
               (v, i) =>
                 v !== null && (
@@ -497,6 +534,18 @@ export function Arrows({
         <div className="ax-panel">
           <Heart size={70} />
           Ждём завершения оценки
+          <div className="ax-rated">
+            {matches.map((x) => (
+              <button
+                key={x}
+                onClick={() => openProfile(x)}
+                style={{ color: ink(users[x]) }}
+              >
+                {face(users[x], 34)}
+                {users[x].name}
+              </button>
+            ))}
+          </div>
         </div>
       ) : (
         <div className="ax-panel">
@@ -510,7 +559,7 @@ export function Arrows({
                   key={x}
                   style={{ left: 50 + dx + "%", top: 50 + dy + "%" }}
                 >
-                  {portrait(x, ratings[x]?.[1] === null)}
+                  {portrait(x, ratings[x]?.[1] === null, true)}
                   {ratings[x]?.map((stars, direction) => {
                     if (stars === null) return null;
                     const incoming = direction === 1;
