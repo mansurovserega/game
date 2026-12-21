@@ -1610,8 +1610,32 @@ try {
     await second.getByText("Поцеловать", { exact: true }).click();
     await Promise.all(pages.map((p) => p.locator(".bt-kiss").waitFor()));
     assert.equal(await first.locator(".bt-state").count(), 0);
-    await first.waitForTimeout(1300);
+    await first.waitForFunction(() => {
+      const seats = document.querySelectorAll(".bt-seat.paired");
+      return (
+        seats.length === 2 &&
+        Math.abs(seats[0].offsetLeft - seats[1].offsetLeft) <
+          document.querySelector(".bt-board").offsetWidth * 0.23 &&
+        document.querySelector(".bt-kiss")?.getBoundingClientRect().width > 45
+      );
+    });
     await first.screenshot({ path: ".test-bottle-kiss.png" });
+    const spacing = () =>
+      first
+        .locator(".bt-seat.paired")
+        .evaluateAll((nodes) =>
+          Math.abs(nodes[0].offsetLeft - nodes[1].offsetLeft),
+        );
+    const together = await spacing();
+    await first.waitForFunction(
+      () =>
+        Number(getComputedStyle(document.querySelector(".bt-arrows")).opacity) >
+        0.98,
+    );
+    assert.equal(await first.locator(".bt-arrows .bt-arc").count(), 2);
+    assert((await spacing()) > together * 1.7);
+    await first.waitForTimeout(260);
+    await first.screenshot({ path: ".test-bottle-arrows.png" });
     await pages[(current.indexOf(1) + 1) % 3]
       .locator(".bt-spin.ready")
       .waitFor({ timeout: 5000 });

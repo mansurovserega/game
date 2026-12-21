@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  type CSSProperties,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { ArrowLeft, EllipsisVertical, X, Crown } from "lucide-react";
 import lips from "@lobehub/fluent-emoji-3d/assets/1f48b.webp";
 import type { Room, Seat, Cmd, State } from "./App";
@@ -14,6 +21,37 @@ type Props = {
   face: (seat: Seat, n: number) => ReactNode;
   chat: ReactNode;
 };
+function KissArrows({
+  choices,
+  names,
+}: {
+  choices: (boolean | null)[];
+  names: string[];
+}) {
+  return (
+    <svg
+      className="bt-arrows"
+      viewBox="0 0 100 76"
+      role="img"
+      aria-label={names.join(" · ")}
+    >
+      {choices.map(
+        (kiss, i) =>
+          kiss === true && (
+            <g key={i} transform={i === 1 ? "rotate(180 50 38)" : undefined}>
+              <path className="bt-arc" d="M6 51 Q50 84 94 51" pathLength="1" />
+              <path d="M81 51 L94 51 L90 64" />
+              <path
+                className="bt-heart"
+                transform={i === 1 ? "rotate(180 50 67)" : undefined}
+                d="M50 74 C46 70 39 66 43 61 Q46 58 50 62 Q54 58 57 61 C61 66 54 70 50 74Z"
+              />
+            </g>
+          ),
+      )}
+    </svg>
+  );
+}
 export function BottleTable(props: Props) {
   const { room: r, users, data, now, cmd, face } = props;
   const [tab, setTab] = useState("");
@@ -30,6 +68,20 @@ export function BottleTable(props: Props) {
     cmd("play", { value, nonce: r.nonce });
   const angle = (x: number) => (360 * r.players.indexOf(x)) / r.players.length;
 
+  const board = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (p !== "result" || !r.kiss || !board.current) return;
+    const elapsed = Math.max(0, 4000 - (r.until - data.now));
+    for (const animation of board.current.getAnimations({ subtree: true })) {
+      if (
+        animation instanceof CSSAnimation &&
+        ["bt-approach", "bt-pop", "bt-show-arrows", "bt-trace"].includes(
+          animation.animationName,
+        )
+      )
+        animation.currentTime = elapsed;
+    }
+  }, [r.nonce]);
   const spinner = useRef<HTMLSpanElement>(null);
   // Sync a late join or a reopened view to the server's ongoing spin.
   useEffect(() => {
@@ -80,7 +132,7 @@ export function BottleTable(props: Props) {
         </button>
       </div>
       <div className="bt-scene">
-        <div className="bt-board">
+        <div className="bt-board" ref={board}>
           <TableSurface skin={r.meta.theme} />
           {r.players.map((x) => {
             const a = (angle(x) * Math.PI) / 180;
@@ -88,9 +140,9 @@ export function BottleTable(props: Props) {
             const middle = centered && side >= 0;
             const sign = side === 0 ? -1 : 1;
             let distance = 24;
-            if (p === "result" && r.kiss) {
+            if (middle && p === "result" && r.kiss) {
               if (mutual) distance = 11;
-              else if (r.kiss[side] === true && r.kiss[1 - side] === false)
+              else if (r.kiss[side] === true && r.kiss[1 - side] !== true)
                 distance = -5;
               else if (r.kiss[side] === false && r.kiss[1 - side] === true)
                 distance = 28;
@@ -101,17 +153,21 @@ export function BottleTable(props: Props) {
                 className={
                   "bt-seat" +
                   (middle ? " paired" : "") +
+                  (distance !== 24 ? " approaching" : "") +
                   (current ? " current" : "") +
                   (r.dead.includes(x) ? " inactive" : "")
                 }
                 key={x}
-                style={{
-                  left:
-                    (middle ? 50 + sign * distance : 50 + 39 * Math.sin(a)) +
-                    "%",
-                  top: (middle ? 50 : 50 - 35.29 * Math.cos(a)) + "%",
-                  zIndex: middle ? 6 : current ? 4 : 2,
-                }}
+                style={
+                  {
+                    "--choice": 50 + sign * 24 + "%",
+                    "--contact": 50 + sign * distance + "%",
+                    left:
+                      (middle ? 50 + sign * 24 : 50 + 39 * Math.sin(a)) + "%",
+                    top: (middle ? 50 : 50 - 35.29 * Math.cos(a)) + "%",
+                    zIndex: middle ? 6 : current ? 4 : 2,
+                  } as CSSProperties
+                }
               >
                 {face(users[x], 72)}
                 {current && <Crown size={18} fill="#ffb234" />}
@@ -142,6 +198,16 @@ export function BottleTable(props: Props) {
                 <span>{mine ? "Ждём выбора партнёра" : "Пара выбирает"}</span>
               )}
             </div>
+          )}
+          {p === "result" && r.kiss?.some(Boolean) && (
+            <KissArrows
+              choices={r.kiss}
+              names={pair.flatMap((x, i) =>
+                r.kiss?.[i]
+                  ? [users[x].name + " → " + users[pair[1 - i]].name]
+                  : [],
+              )}
+            />
           )}
           {mutual && <img className="bt-kiss" src={lips} alt="Поцелуй" />}
         </div>
