@@ -333,3 +333,17 @@ export function ownerRoutes(app, express, hash) {
     },
   );
 }
+
+const flags = new Map();
+export function cityFlag(id) {
+  if (!id) return "";
+  if (!flags.size)
+    for (const x of catalog())
+      flags.set(
+        x.id,
+        String.fromCodePoint(
+          ...Array.from(x.country, (c) => c.charCodeAt(0) + 127397),
+        ),
+      );
+  return flags.get(id) || "";
+}

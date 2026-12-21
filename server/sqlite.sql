@@ -66,3 +66,30 @@ CREATE TABLE IF NOT EXISTS chat_migrations(name TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS chat_prefs(uid INTEGER REFERENCES account(id),topic INTEGER,last_read BIGINT DEFAULT 0,favorite INTEGER DEFAULT 0,muted INTEGER DEFAULT 0,PRIMARY KEY(uid,topic));
 CREATE TABLE IF NOT EXISTS chat_reactions(topic INTEGER,message_id BIGINT,uid INTEGER REFERENCES account(id),emoji TEXT,PRIMARY KEY(topic,message_id,uid));
 CREATE TABLE IF NOT EXISTS chat_pins(topic INTEGER PRIMARY KEY,message_id BIGINT);
+
+CREATE TABLE IF NOT EXISTS arrows_games(
+ id TEXT PRIMARY KEY, started BIGINT NOT NULL, status TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS arrows_participants(
+ game TEXT REFERENCES arrows_games(id), uid INTEGER REFERENCES account(id),
+ seat INTEGER NOT NULL, PRIMARY KEY(game,uid)
+);
+CREATE TABLE IF NOT EXISTS arrows_selections(
+ game TEXT REFERENCES arrows_games(id), sender INTEGER, recipient INTEGER,
+ PRIMARY KEY(game,sender,recipient)
+);
+CREATE TABLE IF NOT EXISTS arrows_matches(
+ game TEXT REFERENCES arrows_games(id), a INTEGER, b INTEGER, PRIMARY KEY(game,a,b)
+);
+CREATE TABLE IF NOT EXISTS arrows_ratings(
+ game TEXT REFERENCES arrows_games(id), sender INTEGER, recipient INTEGER,
+ stars INTEGER CHECK(stars BETWEEN 1 AND 5), PRIMARY KEY(game,sender,recipient)
+);
+CREATE TABLE IF NOT EXISTS arrows_rewards(
+ game TEXT REFERENCES arrows_games(id), sender INTEGER, recipient INTEGER,
+ points INTEGER CHECK(points IN (0,25,50,75,100)), PRIMARY KEY(game,sender,recipient)
+);
+CREATE TABLE IF NOT EXISTS arrows_statistics(
+ uid INTEGER PRIMARY KEY REFERENCES account(id), played INTEGER NOT NULL,
+ sent INTEGER NOT NULL, received INTEGER NOT NULL, mutual INTEGER NOT NULL, sympathy BIGINT NOT NULL
+);

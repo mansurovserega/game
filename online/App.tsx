@@ -2,7 +2,7 @@ import { Visitor, type VisitorData } from "./Visitor";
 import { Banner, Panel, Restrictions, type Admin, type Penalty } from "./Admin";
 import { Lobby, Tools, type Meta } from "./Lobby";
 import { BottleTable } from "./BottleTable";
-import { Connections } from "./Art";
+import { Arrows } from "./Arrows";
 import type { Startup } from "./launch";
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -120,6 +120,7 @@ export type State = {
   top: { id: number; total: number }[];
   users: Record<number, User>;
   me: {
+    sounds?: number;
     birthday?: string;
     tutorial?: number;
     id: number;
@@ -959,16 +960,19 @@ function Table({
         },
       }
     : data.users;
-  const split =
-    r.kind === "arrows"
-      ? r.players.filter((x) => users[x].gender === "f").length
-      : 5;
-  const uneven = split === 6;
   const [selection, S] = useState<number[]>([]);
-  useEffect(() => S(p === "select" ? r.draft || [] : []), [r.nonce]);
+  useEffect(() => S([]), [r.nonce]);
   const play = (value: unknown) => cmd("play", { nonce: r.nonce, value });
-  const mine = r.pair.includes(id);
+
   const [tab, setTab] = useState("");
+  if (r.kind === "arrows")
+    return (
+      <Arrows
+        {...{ users, face, cmd, now, visit, id }}
+        room={r}
+        sound={data.me.sounds !== 0}
+      />
+    );
   if (r.kind === "bottle") {
     const topic = -1 - r.meta.number;
     const action: Cmd = (_, payload) =>
@@ -1017,35 +1021,22 @@ function Table({
   }
   const labels: Record<string, React.ReactNode> = {
     wait: "Ожидание игроков",
-    select: "Выберите симпатии",
-    reveal: "Результаты симпатий",
-    rate: mine ? "Оцените друг друга" : "Участники ставят оценки",
-    scores: "Результаты пары",
     end: "Игра завершена",
   };
   const voting = ["vote", "again"].includes(p);
-  const ring = r.kind !== "arrows";
+
   const place = (x: number) => r.players.indexOf(x);
   const spot = (i: number) => ({
     left: 50 + 39 * Math.sin((2 * Math.PI * i) / r.meta.capacity) + "%",
     top: 50 - 39 * Math.cos((2 * Math.PI * i) / r.meta.capacity) + "%",
   });
-  const seat = (x: number, i: number) => {
-    const option =
-      !r.done &&
-      ((p === "select" && users[x].gender !== users[id].gender) ||
-        r.choices.includes(x));
+  const seat = (x: number) => {
+    const option = !r.done && r.choices.includes(x);
     return (
       <button
         key={x}
         disabled={!option}
-        style={
-          !ring
-            ? uneven
-              ? { gridColumn: i < split ? "span 2" : "span 3" }
-              : {}
-            : spot(place(x))
-        }
+        style={spot(place(x))}
         className={[
           r.dead.includes(x) ? "gone" : "",
           selection.includes(x) ? "chosen" : "",
@@ -1053,15 +1044,7 @@ function Table({
           x === r.turn ? "current" : "",
         ].join(" ")}
         onClick={() => {
-          const next =
-            p === "select"
-              ? selection.includes(x)
-                ? selection.filter((y) => y !== x)
-                : [...selection, x]
-              : [x];
-          S(next);
-          if (p === "select")
-            cmd("play", { nonce: r.nonce, value: next, draft: true });
+          S([x]);
         }}
       >
         {face(users[x], 52)}
@@ -1111,48 +1094,33 @@ function Table({
             <strong>{Math.max(0, Math.ceil((r.until - now) / 1000))} с</strong>
           )}
         </h3>
-        <div
-          className={
-            ring ? "net-ring" : uneven ? "net-grid uneven" : "net-grid"
-          }
-        >
-          {ring && (
-            <div className="net-core">
-              {["attack", "check", "heal", "don"].includes(p) ? (
-                <MoonStar />
-              ) : (
-                <Sun />
-              )}
-              <small>{p === "wait" ? "Город ждёт" : "Сутки " + r.day}</small>
-            </div>
-          )}
-          {ring &&
-            Array.from(
-              { length: r.meta.capacity },
-              (_, i) =>
-                !r.players.some((x) => place(x) === i) && (
-                  <button
-                    className="vacant"
-                    key={"v" + i}
-                    style={spot(i)}
-                    disabled={
-                      r.watching || (!!r.meta.owner && r.meta.owner !== id)
-                    }
-                    onClick={() => setTab("invite")}
-                  >
-                    {i + 1}
-                  </button>
-                ),
+        <div className="net-ring">
+          <div className="net-core">
+            {["attack", "check", "heal", "don"].includes(p) ? (
+              <MoonStar />
+            ) : (
+              <Sun />
             )}
-          {p === "reveal" && !ring ? (
-            <>
-              {r.players.slice(0, split).map(seat)}
-              <Connections rows={r.players} votes={r.selected} split={split} />
-              {r.players.slice(split).map((x, i) => seat(x, i + split))}
-            </>
-          ) : (
-            r.players.map(seat)
+            <small>{p === "wait" ? "Город ждёт" : "Сутки " + r.day}</small>
+          </div>
+          {Array.from(
+            { length: r.meta.capacity },
+            (_, i) =>
+              !r.players.some((x) => place(x) === i) && (
+                <button
+                  className="vacant"
+                  key={"v" + i}
+                  style={spot(i)}
+                  disabled={
+                    r.watching || (!!r.meta.owner && r.meta.owner !== id)
+                  }
+                  onClick={() => setTab("invite")}
+                >
+                  {i + 1}
+                </button>
+              ),
           )}
+          {r.players.map(seat)}
         </div>
         {p === "wait" && (
           <>
@@ -1173,58 +1141,6 @@ function Table({
         {r.news && <h3>{r.news}</h3>}
         {r.dead.includes(id) && <p>Вы вне активной игры</p>}
         {r.note && <p>Только вам · {r.note}</p>}
-        {!r.done && p === "select" && (
-          <>
-            <button
-              disabled={!selection.length}
-              className="primary"
-              onClick={() => play(selection)}
-            >
-              Подтвердить выбор ({selection.length})
-            </button>
-            <button onClick={() => play([])}>Никого не выбираю</button>
-          </>
-        )}
-        {p === "reveal" &&
-          Object.entries(r.selected).map(([a, ids]) => (
-            <p key={a}>
-              <span style={{ color: users[+a].color }}>{users[+a].name}</span> →{" "}
-              {ids.length
-                ? ids.map((x, i) => (
-                    <span key={x} style={{ color: users[x].color }}>
-                      {i ? ", " : ""}
-                      {users[x].name}
-                      {r.selected[x]?.includes(+a) ? " 💜" : ""}
-                    </span>
-                  ))
-                : "—"}
-            </p>
-          ))}
-        {mine && p === "rate" && (
-          <>
-            <p>
-              Взаимная симпатия ·{" "}
-              <span
-                style={{ color: users[r.pair.find((x) => x !== id)!].color }}
-              >
-                {users[r.pair.find((x) => x !== id)!].name}
-              </span>
-            </p>
-            {!r.done &&
-              [1, 2, 3, 4, 5].map((x) => (
-                <button key={x} onClick={() => play(x)}>
-                  {x} ★
-                </button>
-              ))}
-          </>
-        )}
-        {r.scores &&
-          r.pair.map((x) => (
-            <p key={x}>
-              <span style={{ color: users[x].color }}>{users[x].name}</span> ·{" "}
-              {r.scores![x] || "Нет оценки"} ★
-            </p>
-          ))}
         {r.done && <p>Выбор принят</p>}
         {r.acting && !r.done && (
           <>

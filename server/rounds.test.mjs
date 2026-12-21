@@ -64,19 +64,69 @@ tick(b);
 assert.notEqual(b.turn, previous);
 assert.equal(view(b, b.turn, people).kiss, undefined);
 const a = room("arrows", 10);
+assert.equal(a.until, 15000);
+assert.throws(() => send(a, 1, []));
+assert.throws(() => send(a, 1, [3]));
+play(a, 3, { nonce: a.nonce, value: [4], draft: true }, 100, people);
+send(a, 1, [2, 4]);
+assert.throws(() => send(a, 1, [2]));
+assert.deepEqual(view(a, 2, people).selected, {});
+for (const id of [2, 4]) send(a, id, [1]);
+tick(a);
+assert.equal(a.selected[3], undefined);
+assert.equal(a.until, 18000);
+tick(a);
+function score(id, value) {
+  const v = view(a, id, people);
+  play(a, id, { nonce: v.nonce, value }, 18001, people);
+}
+score(2, 5);
+assert.throws(() => score(2, 1));
+assert.deepEqual(view(a, 1, people).ratings, {});
+score(1, 1);
+assert.equal(view(a, 1, people).partner, 4);
+assert.deepEqual(view(a, 2, people).ratings[1], [5, 1]);
+assert.equal(a.metrics.find((x) => x[1] === 1 && x[2] === 8)[3], 100);
+progress(a, 28002, people);
+assert.equal(a.tracks[1].given[4], null);
+assert.equal(a.tracks[4].given[1], null);
+const full = room("arrows", 10);
 for (const id of ids)
-  send(a, id, id === 1 ? [2, 4] : [2, 4].includes(id) ? [1] : []);
-assert.equal(a.phase, "reveal");
-tick(a);
-send(a, 1, 4);
-assert(!view(a, 2, people).scores);
-send(a, 2, 5);
-assert(!view(a, 3, people).scores);
-assert.equal(view(a, 1, people).scores[2], 5);
-tick(a);
-assert.deepEqual(a.pairs[0], [1, 4]);
-tick(a);
-assert(a.dead.includes(1));
+  play(
+    full,
+    id,
+    { nonce: full.nonce, value: ids.filter((x) => x % 2 !== id % 2) },
+    100,
+    people,
+  );
+assert.equal(full.until, 3100);
+tick(full);
+assert.equal(full.pairs.length, 25);
+for (let i = 0; i < 5; i++) {
+  for (const id of ids) {
+    const v = view(full, id, people);
+    assert.equal(v.index, i);
+    assert.equal(v.matches.length, 5);
+    if (id === 1 && i === 4) continue;
+    play(full, id, { nonce: v.nonce, value: 5 }, 3200 + i, people);
+    assert.throws(() =>
+      play(full, id, { nonce: v.nonce, value: 1 }, 3200 + i, people),
+    );
+  }
+}
+assert.equal(full.tracks[1].phase, "rate");
+progress(full, 13204, people);
+assert.equal(full.tracks[1].given[10], null);
+assert.equal(full.metrics.filter((x) => x[2] === 8).length, 49);
+assert.equal(
+  full.metrics
+    .filter((x) => x[1] === 1 && x[2] === 8)
+    .reduce((n, x) => n + x[3], 0),
+  500,
+);
+for (let i = 0; i < 5; i++) progress(full, 15204 + i * 2000, people);
+assert.equal(view(full, 1, people).phase, "summary");
+assert.equal(Object.keys(view(full, 1, people).ratings).length, 5);
 for (const n of [6, 8, 10]) {
   const m = room("mafia", n);
   if (n < 10) send(m, 1, "start");
@@ -111,13 +161,16 @@ for (const gender of ["f", "m"])
     const r = practiceGame(kind, 42, gender, 0);
     const bots = Object.values(r.bots);
     assert.equal(bots.length, 9);
-    assert.equal(bots.filter((b) => b.gender === "f").length, 5);
+    assert.equal(
+      bots.filter((b) => b.gender === "f").length,
+      kind === "arrows" && gender === "f" ? 4 : 5,
+    );
     assert(bots.every((b) => !("id" in b)));
     assert.equal(new Set(r.players).size, 10);
     let turns = 0;
     for (let i = 0; i < 500 && r.phase !== "end" && turns < 12; i++) {
       const nonce = r.nonce;
-      const t = r.botAt;
+      const t = r.botAt || r.until;
       tickPractice(r, t);
       if (nonce !== r.nonce) continue;
       const v = view(r, 42, r.seats);

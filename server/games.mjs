@@ -1,3 +1,4 @@
+import { advance, rate, startRatings, arrowView } from "./arrows.mjs";
 import { randomInt, randomUUID } from "node:crypto";
 import { deal, evil, leaders, durations, labels } from "../mafiaEngine.ts";
 export const sizes = { bottle: 10, arrows: 10, mafia: 10 };
@@ -77,7 +78,9 @@ function start(r, t, people) {
   }
   if (r.kind === "arrows") {
     r.players.sort((a, b) => people[a].gender.localeCompare(people[b].gender));
-    phase(r, "select", 20, t);
+    r.started = t;
+    delete r.previous;
+    phase(r, "select", 15, t);
   }
   if (r.kind === "mafia") {
     const cards = deal(r.players.length);
@@ -208,26 +211,18 @@ function mafia(r, t) {
     return move("verdict");
   }
 }
-function nextPair(r, t) {
-  if (!r.pairs.length) {
-    for (const x of r.players) if (!r.left.includes(x)) add(r, x, 4);
-    r.news = "Раунд завершён";
-    phase(r, "end", 5, t);
-    return;
-  }
-  phase(r, "rate", 10, t);
-}
 export function progress(r, t, people) {
   const p = r.phase;
   if (p === "wait" || p === "end") return;
   if (r.kind === "mafia") return mafia(r, t);
   if (r.kind === "arrows") {
     if (p === "select") {
-      r.selected = { ...r.drafts, ...r.actions };
+      r.selected = { ...r.actions };
       for (const x of r.players) {
         if (!r.selected[x] && !r.dead.includes(x)) r.dead.push(x);
-        for (const y of r.selected[x] || [])
+        for (const y of r.selected[x] ?? [])
           if (x < y && r.selected[y]?.includes(x)) r.pairs.push([x, y]);
+        add(r, x, 4);
       }
       for (const x of r.players) {
         const sent = r.selected[x] || [];
@@ -240,20 +235,9 @@ export function progress(r, t, people) {
         );
         add(r, x, 5, sent.filter((y) => r.selected[y]?.includes(x)).length);
       }
-      phase(r, "reveal", 4, t);
-    } else if (p === "reveal") nextPair(r, t);
-    else if (p === "rate") {
-      r.ratings = r.actions;
-      const [a, b] = r.pairs[0];
-      add(r, a, 8, r.actions[b] || 0);
-      add(r, b, 8, r.actions[a] || 0);
-      for (const x of r.pairs[0])
-        if (!r.ratings[x] && !r.dead.includes(x)) r.dead.push(x);
-      phase(r, "scores", 5, t);
-    } else if (p === "scores") {
-      r.pairs.shift();
-      nextPair(r, t);
-    }
+      phase(r, "reveal", 3, t);
+    } else if (p === "reveal") startRatings(r, t);
+    else if (p === "rating") advance(r, t);
     return;
   }
   if (p === "spin") phase(r, "center", 1, t);
@@ -291,6 +275,7 @@ export function progress(r, t, people) {
   }
 }
 export function play(r, id, input, t, people) {
+  if (r.phase === "rating") return rate(r, id, input, t);
   required(
     input.nonce === r.nonce &&
       alive(r).includes(id) &&
@@ -325,6 +310,7 @@ export function play(r, id, input, t, people) {
     who = r.players;
     required(
       Array.isArray(v) &&
+        (v.length > 0 || input.draft === true) &&
         v.length <= 5 &&
         new Set(v).size === v.length &&
         v.every(
@@ -332,9 +318,6 @@ export function play(r, id, input, t, people) {
             r.players.includes(x) && people[x].gender !== people[id].gender,
         ),
     );
-  } else if (p === "rate") {
-    who = r.pairs[0];
-    required(Number.isInteger(v) && v >= 1 && v <= 5);
   } else if (r.kind === "mafia") {
     who = actors(r);
     required(
@@ -357,6 +340,7 @@ export function leave(r, id, t, people) {
   }
   if (!r.left.includes(id)) r.left.push(id);
   if (!r.dead.includes(id)) r.dead.push(id);
+  if (r.phase === "rating") advance(r, t);
   if (r.phase === "end") return;
   if (r.kind === "mafia") {
     delete r.actions[id];
@@ -429,7 +413,7 @@ export function view(r, id, people) {
     selected: r.selected,
     draft: r.drafts?.[id],
     pair: own ? pair : [],
-    scores: own && p === "scores" ? r.ratings : undefined,
+    ...(r.kind === "arrows" ? arrowView(r, id) : {}),
   };
 }
 
@@ -468,6 +452,8 @@ export function practiceGame(kind, id, gender, t) {
     };
   });
   r.humanGender = gender === "f" ? "f" : "m";
+  if (kind === "arrows" && gender === "f")
+    r.bots[-10] = { name: "Данил", gender: "m", color: "#a1bcff" };
   r.seats = { ...r.bots, [id]: { gender: r.humanGender } };
   start(r, t, r.seats);
   return r;
@@ -494,8 +480,6 @@ export function tickPractice(r, t) {
           r.players.filter((x) => r.seats[x].gender !== r.seats[seat].gender),
         ),
       ];
-    else if (r.phase === "rate" && r.pairs[0].includes(seat))
-      value = randomInt(1, 6);
     else if (r.kind === "mafia" && actors(r).includes(seat)) {
       const options = targets(r, seat);
       if (!options.length) continue;

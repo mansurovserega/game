@@ -232,14 +232,44 @@ try {
   await wait(() => b.s.room?.phase === "spin");
   assert.equal(b.s.room.target, a.s.room.target);
   for (const x of users.slice(0, 4)) await act(x, "leave");
+  await act(a, "social", { action: "block", to });
+  for (const x of [a, b]) await act(x, "join", { kind: "arrows" });
+  await wait(() => a.s.room?.kind === "arrows" && b.s.room?.kind === "arrows");
+  assert.notEqual(a.s.room.id, b.s.room.id);
+  for (const x of [a, b]) await act(x, "leave");
+  await act(a, "social", { action: "unblock", to });
   for (const x of users) await act(x, "join", { kind: "arrows" });
   await wait(() => a.s.room?.phase === "select");
   for (const x of users)
     await act(x, "play", {
       nonce: a.s.room.nonce,
-      value: x === a ? [to] : x === b ? [uid] : [],
+      value:
+        x.s.users[x.s.me.id].gender === a.s.users[uid].gender ? [to] : [uid],
     });
   await wait(() => a.s.room?.phase === "reveal");
+  await wait(
+    () =>
+      a.s.room?.phase === "rate" &&
+      b.s.room?.phase === "rate" &&
+      c.s.room?.phase === "wait",
+  );
+  await act(c, "reviewArrows", { room: c.s.room.id, review: true });
+  await wait(() => c.s.room?.phase === "paused");
+  await act(c, "reviewArrows", { room: c.s.room.id, review: false });
+  const restoredRound = await connect(tokens[0]);
+  assert.equal(restoredRound.s.room.until, a.s.room.until);
+  assert.equal(restoredRound.s.room.partner, to);
+  restoredRound.disconnect();
+  await act(a, "play", { nonce: a.s.room.nonce, value: 5 });
+  await wait(() => a.s.room?.phase === "pending");
+  assert.deepEqual(b.s.room.ratings, {});
+  await act(b, "play", { nonce: b.s.room.nonce, value: 1 });
+  await wait(() => a.s.room?.phase === "scores");
+  assert.deepEqual(a.s.room.ratings[to], [5, 1]);
+  const priorRound = a.s.room.id;
+  await wait(() => a.s.room?.phase === "summary");
+  await wait(() => a.s.room?.phase === "select" && a.s.room.id !== priorRound);
+  assert.equal(a.s.room.players.length, 10);
   for (const x of users) await act(x, "leave");
   for (const x of users.slice(0, 6)) await act(x, "join", { kind: "mafia" });
   await wait(() => a.s.room?.canStart);
@@ -284,6 +314,23 @@ try {
     }
   } else {
     const db = new DatabaseSync(root + "/orbita.sqlite");
+    assert.equal(
+      db.prepare("SELECT sympathy FROM arrows_statistics WHERE uid=?").get(to)
+        .sympathy,
+      100,
+    );
+    assert.equal(
+      db.prepare("SELECT COUNT(*) n FROM arrows_rewards").get().n,
+      2,
+    );
+    assert.equal(
+      db
+        .prepare(
+          "SELECT SUM(amount) n FROM game_events WHERE uid=? AND metric=8",
+        )
+        .get(to).n,
+      100,
+    );
     db.exec("INSERT INTO staff_log VALUES " + logs);
     db.exec(
       "INSERT INTO staff(uid,level,is_founder,appointed) VALUES(1,4,1,0)",
@@ -1066,7 +1113,7 @@ try {
         .locator(".practice-games")
         .getByText(game + " с ботами")
         .click();
-      const table = splash.locator(".net-game,.bt-room");
+      const table = splash.locator(".net-game,.bt-room,.ax");
       await table.waitFor();
       assert.equal(await splash.locator(".oc-nav").count(), 0);
       if (game === "Бутылочка") {
@@ -1133,14 +1180,46 @@ try {
       }
       assert.equal(
         await splash
-          .locator(".bt-seat img.avatar,.net-game img.avatar")
+          .locator(".bt-seat img.avatar,.net-game img.avatar,.ax img.avatar")
           .count(),
         10,
       );
       if (game === "Стрелы") {
-        await table.locator(".eligible").first().click();
-        await table.getByText("Подтвердить выбор").click();
-        await table.locator(".ar-lines").waitFor();
+        for (const width of [320, 390]) {
+          await splash.setViewportSize({
+            width,
+            height: width === 320 ? 568 : 844,
+          });
+          assert(
+            await table.evaluate(
+              (el) =>
+                el.scrollHeight <= el.clientHeight + 1 &&
+                el.scrollWidth <= el.clientWidth + 1,
+            ),
+          );
+        }
+        for (const el of await table.locator(".ax-person:enabled").all())
+          await el.click();
+        await splash.screenshot({ path: ".test-ax.png" });
+        await table.getByLabel("Подтвердить выбор").click();
+        await table.locator(".ax-lines").waitFor();
+        await splash.waitForTimeout(1300);
+        await splash.screenshot({ path: ".test-ax-reveal.png" });
+        if (await table.locator(".ax-lines .both").count()) {
+          const stars = table.locator(".ax-stars button");
+          await stars.first().waitFor();
+          await splash.waitForTimeout(460);
+          await splash.screenshot({ path: ".test-ax-rate.png" });
+          for (let i = 0; i < 5 && (await stars.count()); i++) {
+            await stars.last().click();
+            await splash.waitForTimeout(450);
+          }
+          await table.locator(".ax-duo").waitFor();
+          await splash.screenshot({ path: ".test-ax-duo.png" });
+          await table.locator(".ax-orbit").waitFor();
+          await splash.waitForTimeout(800);
+          await splash.screenshot({ path: ".test-ax-orbit.png" });
+        }
       }
       splash.once("dialog", (d) => d.accept());
       await table.getByRole("button", { name: "Выйти из игры" }).click();

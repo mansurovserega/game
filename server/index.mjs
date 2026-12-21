@@ -1,4 +1,6 @@
+import { archiveArrows } from "./arrows.mjs";
 import {
+  cityFlag,
   ownerRoutes,
   saveOwner,
   configure,
@@ -6,6 +8,7 @@ import {
   permission,
 } from "./owner.mjs";
 import {
+  age,
   recordEvents,
   interact,
   guardInteraction,
@@ -95,11 +98,14 @@ const alert = async (id, body) =>
 const rooms = new Map(
   (await all("SELECT body FROM orbita.games")).map((x) => {
     const r = JSON.parse(x.body);
+    if (r.kind === "arrows" && ["rate", "scores"].includes(r.phase))
+      r.phase = "end";
     for (const m of r.roomChat ?? []) m.id ??= m.stamp;
     return [r.id, r];
   }),
 );
 const save = async (r) => {
+  await archiveArrows(r, run);
   await recordEvents(r);
   await run(
     "INSERT INTO orbita.games VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body",
@@ -109,6 +115,8 @@ const save = async (r) => {
   rooms.set(r.id, r);
 };
 const drop = async (r) => {
+  await archiveArrows(r, run, true);
+  await recordEvents(r);
   await run("DELETE FROM orbita.games WHERE id=?", r.id);
   rooms.delete(r.id);
 };
@@ -130,7 +138,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "wallet-layout-1" });
+    res.json({ ok: true, database, release: "arrows-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -283,9 +291,12 @@ const people = async () =>
   Object.fromEntries(
     (
       await all(
-        "SELECT id,name,gender,city,bio,account.created,p.color,COALESCE('/api/photo/'||pic,p.photo) AS photo FROM orbita.account LEFT JOIN orbita.profile_data p ON p.uid=id LEFT JOIN orbita.pictures ON pictures.uid=id AND slot=1",
+        "SELECT id,name,gender,city,bio,o.birthday,pref.city_id,account.created,p.color,COALESCE('/api/photo/'||pic,p.photo) AS photo FROM orbita.account LEFT JOIN orbita.profile_data p ON p.uid=id LEFT JOIN orbita.onboarding o ON o.uid=id LEFT JOIN orbita.preferences pref ON pref.uid=id LEFT JOIN orbita.pictures ON pictures.uid=id AND slot=1",
       )
-    ).map((a) => [a.id, a]),
+    ).map(({ birthday, city_id, ...a }) => [
+      a.id,
+      { ...a, age: age(birthday), flag: cityFlag(city_id) },
+    ]),
   );
 const lobby = await directory({
   rooms,
@@ -314,7 +325,7 @@ const topics = [
 const personalQueries = {
   unreadTopics:
     "SELECT m.topic,count(*) AS total FROM (SELECT 0 AS topic,id,sender FROM orbita.messages WHERE recipient IS NULL UNION ALL SELECT topic,id,sender FROM orbita.topic_messages WHERE topic<=7) m LEFT JOIN orbita.chat_prefs p ON p.topic=m.topic AND p.uid=? WHERE m.sender<>? AND m.id>COALESCE(p.last_read,0) AND NOT EXISTS(SELECT 1 FROM orbita.hidden_posts h WHERE h.topic=m.topic AND h.message_id=m.id) GROUP BY m.topic",
-  me: "SELECT id,balance,day,streak,birthday,tutorial FROM orbita.account LEFT JOIN orbita.onboarding ON uid=id WHERE id=?",
+  me: "SELECT id,balance,day,streak,birthday,tutorial,(SELECT sounds FROM orbita.preferences WHERE uid=account.id) AS sounds FROM orbita.account LEFT JOIN orbita.onboarding ON uid=id WHERE id=?",
   offers:
     "SELECT proposer,proposal FROM orbita.relationships WHERE (lo=? OR hi=?) AND proposer IS NOT NULL AND proposer<>?",
   friends: "SELECT * FROM orbita.friends WHERE sender=? OR recipient=?",
@@ -625,8 +636,12 @@ async function command(c, b) {
     check(!limits.some((x) => x.kind === "ban"), "Аккаунт заблокирован");
     if (b.type === "social" && b.action === "transfer")
       check(!limits.some((x) => x.kind === "coins"), "Переводы запрещены");
-    if (["join", "watch", "rent", "sit", "practice"].includes(b.type)) {
-      const kind = b.type === "sit" ? r?.kind : b.kind;
+    if (
+      ["join", "watch", "rent", "sit", "practice", "reviewArrows"].includes(
+        b.type,
+      )
+    ) {
+      const kind = ["sit", "reviewArrows"].includes(b.type) ? r?.kind : b.kind;
       const bit =
         kind === "bottle"
           ? 1
@@ -690,7 +705,17 @@ async function command(c, b) {
     await guardInteraction(id, other);
     await permission(id, other, b.type === "invite" ? "invites" : "messages");
   }
-  if (b.type === "social") return interact(id, b, { alert, credit });
+  if (b.type === "social") {
+    const result = await interact(id, b, { alert, credit });
+    if (
+      b.action === "block" &&
+      r?.kind === "arrows" &&
+      r.phase === "wait" &&
+      r.players.includes(b.to)
+    )
+      await exitRoom(r, id, now);
+    return result;
+  }
   if (b.type === "gift" || b.type === "friend") {
     check(Number.isSafeInteger(other));
     await guardInteraction(id, other);
@@ -973,6 +998,27 @@ async function command(c, b) {
       if (!r.practice) await save(r);
       break;
     }
+    case "reviewArrows": {
+      check(r?.kind === "arrows" && !r.practice && r.id === b.room);
+      if (r.phase === "wait" && r.previous?.[id]) {
+        const prev = r.previous[id];
+        await exitRoom(r, id, now);
+        await pauseArrows(id, r, prev, now);
+      } else if (r.phase === "paused") {
+        await drop(r);
+        await lobby.handle(
+          id,
+          { kind: "arrows", type: "join" },
+          now,
+          r.previous[id],
+        );
+      } else {
+        check(r.tracks?.[id]);
+        r.tracks[id].review = !!b.review;
+        await save(r);
+      }
+      break;
+    }
     case "practice": {
       check(!r, "Сначала выйдите из игры");
       check(["mafia", "bottle", "arrows"].includes(b.kind));
@@ -1086,6 +1132,44 @@ setInterval(async () => {
     ticking = false;
   }
 }, 200).unref();
+async function pauseArrows(id, r, prev, t) {
+  await save({
+    ...create("arrows", t),
+    meta: r.meta,
+    players: [id],
+    spectators: [],
+    phase: "paused",
+    previous: { [id]: prev },
+  });
+}
+async function finishArrows(r, t, present) {
+  const prev = { players: r.players, selected: r.selected, dead: r.dead };
+  for (const id of r.players) {
+    const a = r.tracks[id];
+    if (a.phase !== "finished" || r.left.includes(id) || a.released) continue;
+    a.released = true;
+    r.left.push(id);
+    if (!present.has(id) || !r.selected[id]) continue;
+    const person = await one(
+      "SELECT gender,birthday FROM orbita.account LEFT JOIN orbita.onboarding ON uid=id WHERE id=?",
+      id,
+    );
+    if (!person?.gender || (age(person.birthday) ?? 18) < 18) continue;
+    const limits = await all(
+      "SELECT kind,topic FROM orbita.restrictions WHERE target=? AND expires>?",
+      id,
+      t,
+    );
+    if (
+      limits.some((x) => x.kind === "ban" || (x.kind === "game" && x.topic & 2))
+    )
+      continue;
+    if (a.review) await pauseArrows(id, r, prev, t);
+    else await lobby.handle(id, { type: "join", kind: "arrows" }, t, prev);
+  }
+  if (r.players.every((x) => r.left.includes(x))) await drop(r);
+  else await save(r);
+}
 async function tick() {
   const now = Date.now(),
     present = online();
@@ -1100,7 +1184,9 @@ async function tick() {
       continue;
     }
     if (r.phase === "end" && now >= r.until) {
-      practices.delete(id);
+      if (r.kind === "arrows" && r.selected[id])
+        practices.set(id, practiceGame("arrows", id, r.humanGender, now));
+      else practices.delete(id);
       broadcast();
     } else if (tickPractice(r, now)) broadcast();
   }
@@ -1144,27 +1230,12 @@ async function tick() {
         }
       if (rooms.get(r.id) !== r || !r.until || now < r.until) continue;
       if (r.phase === "end") {
-        if (r.kind !== "arrows") {
-          await lobby.reset(r, now);
-          broadcast();
-          continue;
-        }
-        await drop(r);
-        if (r.kind === "arrows") {
-          const u = await people(),
-            next = { ...create(r.kind, now), meta: r.meta, spectators: [] };
-          for (const id of r.players)
-            if (
-              !r.left.includes(id) &&
-              present.has(id) &&
-              (r.kind === "mafia" || !r.dead.includes(id))
-            )
-              join(next, id, u, now);
-          if (next.players.length) await save(next);
-        }
+        if (r.kind === "arrows") await drop(r);
+        else await lobby.reset(r, now);
       } else {
         progress(r, now, await people());
-        await save(r);
+        if (r.phase === "rating") await finishArrows(r, now, present);
+        else await save(r);
       }
       broadcast();
     }

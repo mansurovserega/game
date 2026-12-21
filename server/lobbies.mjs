@@ -196,17 +196,34 @@ export async function directory({
       if (!m.pass || b.password) m.pass = password(b.password);
     } else delete m.pass;
   }
-  async function handle(id, b, now) {
+  async function handle(id, b, now, previous) {
     const r = current(id),
       u = await people();
     if (b.type === "join" || b.type === "watch") {
       check(!r, "Сначала выйдите из игры");
       check(["mafia", "bottle", "arrows"].includes(b.kind));
+      const blocked = new Set();
+      if (b.kind === "arrows") {
+        check(u[id].age == null || u[id].age >= 18, "Стрелы доступны с 18 лет");
+        check(
+          !b.room && b.type === "join" && ["f", "m"].includes(u[id].gender),
+        );
+        for (const edge of await all(
+          "SELECT sender,recipient FROM orbita.profile_edges WHERE kind='block' AND (sender=? OR recipient=?)",
+          id,
+          id,
+        ))
+          blocked.add(edge.sender === id ? edge.recipient : edge.sender);
+      }
       let dest = b.room
         ? rooms.get(b.room)
         : [...rooms.values()]
             .filter(
-              (x) => x.kind === b.kind && !x.meta.owner && eligible(x, id, u),
+              (x) =>
+                x.kind === b.kind &&
+                !x.meta.owner &&
+                eligible(x, id, u) &&
+                !x.players.some((p) => blocked.has(p)),
             )
             .sort((a, b) => b.players.length - a.players.length)[0];
       if (!dest && !b.room)
@@ -248,6 +265,7 @@ export async function directory({
         dest.spectators.push(id);
       } else {
         check(eligible(dest, id, u), "Нет подходящего места");
+        if (previous) (dest.previous ??= {})[id] = previous;
         join(dest, id, u, now);
       }
       await save(dest);
@@ -255,6 +273,7 @@ export async function directory({
       return;
     }
     if (b.type === "rent") {
+      check(b.kind !== "arrows");
       check(!r, "Сначала выйдите из игры");
       const amount = price(b.kind, b.hours);
       const dest = {

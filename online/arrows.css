@@ -1,0 +1,473 @@
+#root:has(.ax) > main {
+  padding: 0;
+  display: block;
+  overflow: clip;
+  container-type: size;
+}
+.ax {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  position: relative;
+  text-align: center;
+  background:
+    radial-gradient(1px 1px at 24% 30%, #c9baff, transparent) 0 0/59px 83px,
+    radial-gradient(1px 1px at 67% 74%, #a9d4ff, transparent) 0 0/103px 67px,
+    radial-gradient(ellipse at 60% 44%, #382065, transparent 68%),
+    linear-gradient(145deg, #100e25, #100922 60%, #162146);
+  overflow: hidden;
+}
+.ax button {
+  margin: 0;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 0;
+  min-height: 0;
+}
+.ax-head {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  position: relative;
+  padding: 5px;
+  background: #110e22ce;
+}
+.ax-head button {
+  height: 42px;
+  background: none;
+  border: 0;
+}
+.ax-head b,
+.ax small {
+  display: block;
+}
+.ax-head b {
+  font-size: clamp(13px, 4cqw, 18px);
+  overflow-wrap: anywhere;
+}
+.ax-head small {
+  font-size: 10px;
+  letter-spacing: 1.3px;
+  color: #c4a2ff;
+}
+.ax-head i {
+  position: absolute;
+  bottom: 0;
+  height: 2px;
+  transition: width 0.3s linear;
+}
+.ax-field {
+  padding: 0 3cqw max(8px, env(safe-area-inset-bottom));
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 36% 28% 36%;
+  grid-template-rows: clamp(23px, 5cqh, 42px) minmax(0, 1fr) auto;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+.ax-field small {
+  font-size: 11px;
+  color: #c8b8f7;
+}
+.ax-row {
+  display: grid;
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  gap: 1cqh;
+  height: 100%;
+}
+.ax .ax-person,
+.ax-photo {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  border-radius: clamp(12px, 4cqw, 22px);
+  border: 1px solid #c8acff69;
+  isolation: isolate;
+  background: #291650;
+  animation: ax-in 0.4s both;
+  opacity: 1;
+  transition:
+    box-shadow 0.25s,
+    filter 0.4s;
+}
+.ax .ax-person:disabled {
+  opacity: 1;
+  filter: none;
+}
+.ax img.avatar {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  object-fit: cover;
+  z-index: -1;
+}
+.ax-name,
+.ax-photo strong {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  padding: 14% 5% 4%;
+  background: linear-gradient(transparent, #080518ed 75%);
+  text-align: left;
+  text-shadow: 0 1px 4px #080319;
+}
+.ax-name b,
+.ax-photo strong,
+.ax-name small {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  color: white;
+  font-size: clamp(12px, 3.6cqw, 17px);
+}
+.ax-name small,
+.ax-photo small {
+  font-size: 11px;
+  color: #eee6ff;
+}
+.ax-tag {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: #110a24bd;
+  border-radius: 16px;
+  padding: 4px;
+  font-size: 11px;
+  color: white;
+}
+.ax-tag i,
+.ax-dots i {
+  width: 9px;
+  height: 9px;
+  background: #cdc8db;
+  border-radius: 50%;
+}
+.ax-tag .ready {
+  background: #5cfdc3;
+  box-shadow: 0 0 6px #40ffae;
+}
+.ax .me {
+  border: 2px solid #79e8ff;
+}
+.ax .picked,
+.ax .mutual {
+  border: 2px solid #fdb6ff;
+  box-shadow: 0 0 15px #dc54ff;
+}
+.ax-mark {
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  padding: 3px;
+  border-radius: 50%;
+  background: #8016ce;
+  animation: ax-in 0.25s;
+}
+.ax .asleep {
+  filter: grayscale(1) brightness(0.55);
+  opacity: 0.65;
+}
+.ax-mid {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.ax-mid button {
+  width: min(16cqw, 74px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #ffdeff;
+  background: linear-gradient(140deg, #ed84ff, #7330e7);
+  box-shadow: 0 0 25px #a255ff;
+  animation: ax-in 0.25s;
+}
+.ax-lines {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.ax-lines g {
+  color: #87beff;
+  opacity: 0.68;
+}
+.ax-lines .personal {
+  color: #fff;
+  opacity: 1;
+}
+.ax-lines .both {
+  color: #ff77ee;
+  opacity: 1;
+  filter: drop-shadow(0 0 4px #ff41ed);
+}
+.ax-lines path {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  animation: ax-flight 1s ease both;
+}
+.ax-lines polygon {
+  fill: currentColor;
+  animation: ax-hit 0.45s 0.9s both;
+}
+.ax .ax-return,
+.ax-panel > button {
+  padding: 9px 16px;
+  grid-column: 1/-1;
+  margin-top: 6px;
+  background: #402079;
+  border: 1px solid #b282ff;
+  border-radius: 22px;
+}
+.ax-panel {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3cqh;
+  padding: 12px;
+}
+.ax-panel > svg {
+  color: #dfbaff;
+  filter: drop-shadow(0 0 20px #905efe);
+  animation: ax-pulse 2s infinite alternate;
+}
+.ax-panel h2 {
+  margin: 0;
+  color: #ffde88;
+  font-size: clamp(18px, 6cqw, 32px);
+}
+.ax-dots {
+  display: flex;
+  gap: 7px;
+  margin-top: 8px;
+}
+.ax-dots i {
+  width: 32px;
+  height: 6px;
+  border-radius: 12px;
+  background: #cda5ff;
+}
+.ax-panel > .ax-photo,
+.ax-bot .ax-photo {
+  width: min(78cqw, 46cqh);
+  height: 54cqh;
+  min-height: 0;
+}
+.ax-stars {
+  display: flex;
+  gap: 2cqw;
+}
+.ax-stars button {
+  width: min(16cqw, 76px);
+  aspect-ratio: 1;
+  background: linear-gradient(#fff6b5, #ffac28);
+  color: #442100;
+  clip-path: polygon(
+    50% 0,
+    65% 32%,
+    100% 38%,
+    75% 63%,
+    81% 99%,
+    50% 81%,
+    19% 99%,
+    25% 63%,
+    0 38%,
+    35% 32%
+  );
+  font-weight: 900;
+  font-size: clamp(12px, 3.5cqw, 18px);
+}
+.ax-stars button:active {
+  transform: scale(1.15);
+  background: white;
+}
+.ax-duo,
+.ax-orbit {
+  position: relative;
+  width: min(92cqw, 55cqh);
+  aspect-ratio: 1;
+}
+.ax-duo {
+  display: flex;
+  justify-content: space-between;
+  height: 32cqh;
+  width: 94cqw;
+}
+.ax-duo .ax-photo {
+  width: 38%;
+}
+.ax-duo > b,
+.ax-orbit b {
+  position: absolute;
+  top: 30%;
+  left: 14%;
+  color: #ffdc73;
+  text-shadow:
+    0 0 7px #ffa300,
+    0 1px 3px black;
+  font-size: 20px;
+  animation: ax-star 1.8s both;
+}
+.ax-duo .incoming {
+  animation-direction: reverse;
+  top: 58%;
+}
+.ax-orbit > div {
+  position: absolute;
+  width: 25%;
+  height: 30%;
+  transform: translate(-50%, -50%);
+}
+.ax-orbit > .ax-photo {
+  left: 50%;
+  top: 50%;
+  width: 35%;
+  height: 40%;
+}
+.ax-orbit.n1 > .ax-photo {
+  left: 25%;
+}
+.ax-orbit strong {
+  font-size: 12px;
+}
+.ax-orbit b {
+  white-space: nowrap;
+  font-size: 13px;
+}
+.ax .ax-bot {
+  position: absolute;
+  inset: 0;
+  background: #080519ee;
+  align-content: center;
+  gap: 18px;
+}
+@keyframes ax-in {
+  from {
+    opacity: 0;
+    scale: 0.76;
+  }
+}
+.ax-lines .reverse path {
+  animation-name: ax-back;
+}
+@keyframes ax-flight {
+  from {
+    clip-path: inset(-10% 100% -10% -10%);
+  }
+  to {
+    clip-path: inset(-10%);
+  }
+}
+@keyframes ax-back {
+  from {
+    clip-path: inset(-10% -10% -10% 100%);
+  }
+  to {
+    clip-path: inset(-10%);
+  }
+}
+.ax-orbit {
+  container-type: inline-size;
+}
+.ax-orbit b {
+  animation: ax-collect 1.5s 0.25s both;
+}
+@keyframes ax-collect {
+  from {
+    transform: translate(0, 0);
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.ax-duo .ax-photo {
+  animation:
+    ax-in 0.4s both,
+    ax-gold 0.6s 1.35s;
+}
+@keyframes ax-gold {
+  50% {
+    box-shadow: 0 0 28px #ffd679;
+  }
+}
+.ax .ax-person.mutual {
+  animation: ax-pair 1s infinite alternate;
+}
+@keyframes ax-pair {
+  to {
+    box-shadow: 0 0 8px #f8a3ff;
+  }
+}
+
+@keyframes ax-hit {
+  from {
+    opacity: 0;
+  }
+  50% {
+    filter: brightness(3);
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ax-pulse {
+  to {
+    transform: scale(1.12);
+    filter: drop-shadow(0 0 28px #eb98ff);
+  }
+}
+@keyframes ax-star {
+  0% {
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    left: 76%;
+    opacity: 0;
+  }
+}
+@container (height<560px) {
+  .ax-name small {
+    font-size: 9px;
+  }
+  .ax-tag {
+    font-size: 9px;
+    padding: 3px;
+  }
+  .ax-person .ax-mark {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.ax-orbit:not(.n1) > div:not(.ax-photo) {
+  height: 26%;
+}
+.ax-orbit:not(.n1) > .ax-photo {
+  height: 36%;
+}
+.ax-orbit > div:not(.ax-photo) small {
+  display: none;
+}
