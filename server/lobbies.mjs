@@ -1,4 +1,5 @@
 import {
+  randomInt,
   randomUUID,
   randomBytes,
   scryptSync,
@@ -53,7 +54,7 @@ function meta(number) {
 }
 export async function directory({
   rooms,
-
+  online,
   one,
   all,
   save,
@@ -199,6 +200,35 @@ export async function directory({
   async function handle(id, b, now, previous) {
     const r = current(id),
       u = await people();
+    if (b.type === "switchTable") {
+      check(
+        r?.kind === "bottle" && r.id === b.room && !r.spectators.includes(id),
+        "Стол уже изменился",
+      );
+      const present = online();
+      const candidates = [...rooms.values()].filter(
+        (dest) =>
+          dest !== r &&
+          dest.kind === "bottle" &&
+          dest.meta.mode === "open" &&
+          (!dest.meta.until || dest.meta.until > now) &&
+          allowed(dest, id, []) &&
+          eligible(dest, id, u) &&
+          dest.players.some(
+            (x) =>
+              present.has(x) &&
+              !dest.left.includes(x) &&
+              !dest.dead.includes(x),
+          ),
+      );
+      check(candidates.length, "Нет других свободных столов с игроками");
+      const dest = candidates[randomInt(candidates.length)];
+      await exit(r, id, now);
+      join(dest, id, u, now);
+      await save(dest);
+      await provision();
+      return;
+    }
     if (b.type === "join" || b.type === "watch") {
       check(!r, "Сначала выйдите из игры");
       check(["mafia", "bottle", "arrows"].includes(b.kind));

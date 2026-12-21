@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Play,
+  Shuffle,
   ArrowLeft,
   Plus,
   Eye,
@@ -400,6 +401,17 @@ export function Tools({
         </>
       ) : (
         <>
+          {r.kind === "bottle" && (
+            <button
+              onClick={(event) => {
+                event.currentTarget.closest("dialog")?.close();
+                cmd("switchTable", { room: r.id });
+              }}
+            >
+              <Shuffle size={16} />
+              Сменить стол
+            </button>
+          )}
           {(!m.owner || m.owner === data.me.id) && (
             <button onClick={() => toggle("invite")}>
               <UserPlus size={16} />

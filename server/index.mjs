@@ -138,7 +138,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "arrows-queue-4" });
+    res.json({ ok: true, database, release: "bottle-switch-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -300,6 +300,7 @@ const people = async () =>
   );
 const lobby = await directory({
   rooms,
+  online,
 
   one,
   all,
@@ -637,11 +638,19 @@ async function command(c, b) {
     if (b.type === "social" && b.action === "transfer")
       check(!limits.some((x) => x.kind === "coins"), "Переводы запрещены");
     if (
-      ["join", "watch", "rent", "sit", "practice", "reviewArrows"].includes(
-        b.type,
-      )
+      [
+        "join",
+        "watch",
+        "rent",
+        "sit",
+        "practice",
+        "reviewArrows",
+        "switchTable",
+      ].includes(b.type)
     ) {
-      const kind = ["sit", "reviewArrows"].includes(b.type) ? r?.kind : b.kind;
+      const kind = ["sit", "reviewArrows", "switchTable"].includes(b.type)
+        ? r?.kind
+        : b.kind;
       const bit =
         kind === "bottle"
           ? 1
@@ -1029,6 +1038,7 @@ async function command(c, b) {
       practices.set(id, practiceGame(b.kind, id, gender, now));
       break;
     }
+    case "switchTable":
     case "join":
     case "watch":
     case "rent":
@@ -1040,7 +1050,7 @@ async function command(c, b) {
     case "sit":
       check(!r?.practice, "Сначала выйдите из игры с ботами");
       if (
-        ["join", "rent", "sit"].includes(b.type) &&
+        ["join", "rent", "sit", "switchTable"].includes(b.type) &&
         (r?.kind || b.kind) !== "mafia"
       )
         check(

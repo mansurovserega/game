@@ -209,6 +209,28 @@ try {
   for (const x of [a, b, c]) await act(x, "join", { kind: "bottle" });
   await wait(() => a.s.room?.players.length === 3);
   assert.equal(a.s.room.phase, "wait");
+  const original = a.s.room.id;
+  const switchRequest = { type: "switchTable", room: original };
+  assert.match(
+    (await c.emitWithAck("command", switchRequest)).error,
+    /Нет других свободных столов/,
+  );
+  assert.equal(c.s.room.id, original);
+  const second = a.s.rooms.find(
+    (x) => x.kind === "bottle" && x.id !== original && !x.owner,
+  ).id;
+  await act(guest, "join", { kind: "bottle", room: second });
+  await act(c, "switchTable", { room: original });
+  await wait(
+    () =>
+      c.s.room?.id === second &&
+      a.s.room.players.length === 2 &&
+      guest.s.room?.players.includes(c.s.me.id),
+  );
+  assert((await c.emitWithAck("command", switchRequest)).error);
+  await act(c, "switchTable", { room: second });
+  await wait(() => c.s.room?.id === original && a.s.room.players.length === 3);
+  await act(guest, "leave");
   await act(users[3], "join", { kind: "bottle" });
   await wait(() => a.s.room?.phase === "ready");
   for (let i = 1; i <= 5; i++)
@@ -1710,6 +1732,12 @@ try {
       assert.equal(await p.locator(".talk").count(), 0);
       await p.getByText("Быстрая игра").click();
       await p.locator(".bt-room").waitFor();
+      if (p === pages[0]) {
+        await p.getByLabel("Меню комнаты").click();
+        await p.getByRole("button", { name: "Сменить стол" }).click();
+        await p.getByText("Нет других свободных столов с игроками").waitFor();
+        assert(await p.locator(".bt-room").isVisible());
+      }
       if (p === pages[2]) {
         await p.getByText("Ждём других", { exact: true }).waitFor();
         await p.locator(".bt-seat").first().tap();
