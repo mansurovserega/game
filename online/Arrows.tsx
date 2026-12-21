@@ -17,7 +17,6 @@ type Person = Seat & { age?: number; city?: string; flag?: string };
 const points = (n: number | null) => (n === null ? "—" : (n - 1) * 25);
 // Offsets are percentages of the square results stage.
 const orbits: Record<number, number[][]> = {
-  1: [[25, 0]],
   2: [
     [-33, -30],
     [33, -30],
@@ -409,8 +408,12 @@ export function Arrows({
             Отправлено {points(result[0])} · Получено {points(result[1])}
           </div>
         </div>
-      ) : p === "finished" && !matches.length ? (
-        <div className="ax-panel">В этом раунде нет взаимных симпатий</div>
+      ) : p === "finished" ? (
+        <div className="ax-panel">
+          {matches.length
+            ? "Ищем следующую игру…"
+            : "В этом раунде нет взаимных симпатий"}
+        </div>
       ) : p === "pending" ? (
         <div className="ax-panel">
           <Heart size={70} />
@@ -419,7 +422,7 @@ export function Arrows({
       ) : (
         <div className="ax-panel">
           <h2>+{count} симпатии</h2>
-          <div className={"ax-orbit n" + matches.length}>
+          <div className="ax-orbit">
             {portrait(id)}
             {matches.map((x, i) => {
               const [dx, dy] = orbits[matches.length][i];
@@ -429,20 +432,27 @@ export function Arrows({
                   style={{ left: 50 + dx + "%", top: 50 + dy + "%" }}
                 >
                   {portrait(x, ratings[x]?.[1] === null)}
-                  {ratings[x]?.[1] != null && (
-                    <b
-                      style={{
-                        transform:
-                          "translate(" +
-                          -(matches.length === 1 ? 50 : dx) +
-                          "cqw," +
-                          -dy +
-                          "cqw)",
-                      }}
-                    >
-                      ★ {points(ratings[x][1])}
-                    </b>
-                  )}
+                  {ratings[x]?.map((stars, direction) => {
+                    if (stars === null) return null;
+                    const incoming = direction === 1;
+                    const lane =
+                      ((incoming ? 1 : -1) *
+                        (Math.abs(dy) > Math.abs(dx) ? 26 : 16)) /
+                      Math.hypot(dx, dy);
+                    return (
+                      <b
+                        key={direction}
+                        className={incoming ? "incoming" : "outgoing"}
+                        style={{
+                          marginLeft: -dy * lane,
+                          marginTop: dx * lane,
+                          transform: "translate(" + -dx + "cqw," + -dy + "cqw)",
+                        }}
+                      >
+                        ★ {points(stars)}
+                      </b>
+                    );
+                  })}
                 </div>
               );
             })}

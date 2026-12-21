@@ -90,6 +90,9 @@ assert.equal(a.metrics.find((x) => x[1] === 1 && x[2] === 8)[3], 100);
 progress(a, 28002, people);
 assert.equal(a.tracks[1].given[4], null);
 assert.equal(a.tracks[4].given[1], null);
+assert.equal(view(a, 2, people).phase, "finished");
+assert.equal(view(a, 1, people).phase, "summary");
+assert.deepEqual(view(a, 1, people).ratings, { 2: [1, 5], 4: [null, null] });
 const full = room("arrows", 10);
 for (const id of ids)
   play(
@@ -124,9 +127,11 @@ assert.equal(
     .reduce((n, x) => n + x[3], 0),
   500,
 );
-for (let i = 0; i < 5; i++) progress(full, 15204 + i * 2000, people);
+assert.equal(view(full, 1, people).until, 16204);
 assert.equal(view(full, 1, people).phase, "summary");
 assert.equal(Object.keys(view(full, 1, people).ratings).length, 5);
+progress(full, 16204, people);
+assert.equal(view(full, 1, people).phase, "finished");
 for (const n of [6, 8, 10]) {
   const m = room("mafia", n);
   if (n < 10) send(m, 1, "start");

@@ -267,7 +267,7 @@ try {
   await wait(() => a.s.room?.phase === "scores");
   assert.deepEqual(a.s.room.ratings[to], [5, 1]);
   const priorRound = a.s.room.id;
-  await wait(() => a.s.room?.phase === "summary");
+
   await wait(() => a.s.room?.phase === "select" && a.s.room.id !== priorRound);
   assert.equal(a.s.room.players.length, 10);
   for (const x of users) await act(x, "leave");
@@ -1205,7 +1205,8 @@ try {
         await table.locator(".ax-lines").waitFor();
         await splash.waitForTimeout(1300);
         await splash.screenshot({ path: ".test-ax-reveal.png" });
-        if (await table.locator(".ax-lines .both").count()) {
+        const n = await table.locator(".ax-lines .both").count();
+        if (n) {
           const stars = table.locator(".ax-stars button");
           await stars.first().waitFor();
           await splash.waitForTimeout(460);
@@ -1214,11 +1215,19 @@ try {
             await stars.last().click();
             await splash.waitForTimeout(450);
           }
-          await table.locator(".ax-duo").waitFor();
-          await splash.screenshot({ path: ".test-ax-duo.png" });
-          await table.locator(".ax-orbit").waitFor();
-          await splash.waitForTimeout(800);
-          await splash.screenshot({ path: ".test-ax-orbit.png" });
+          await table.locator(".ax-duo,.ax-orbit").first().waitFor();
+          const stage = table.locator(".ax-duo,.ax-orbit");
+          const size = await stage.locator(".ax-photo").count();
+          assert.equal(await stage.locator("b").count(), (size - 1) * 2);
+          assert.equal(
+            await table.locator(".ax-duo").count(),
+            size === 2 ? 1 : 0,
+          );
+          await splash.waitForTimeout(620);
+          await splash.screenshot({
+            path: size === 2 ? ".test-ax-duo.png" : ".test-ax-orbit.png",
+          });
+          await table.locator(".ax-field").waitFor({ timeout: 4200 });
         }
       }
       splash.once("dialog", (d) => d.accept());

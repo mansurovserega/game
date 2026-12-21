@@ -16,7 +16,7 @@ export function startRatings(r, t) {
         r.selected[a].filter((y) => r.selected[y]?.includes(a)).length -
         r.selected[b].filter((y) => r.selected[y]?.includes(b)).length,
     );
-    const a = (r.tracks[id] = { matches, index: 0, given: {}, exchanged: [] });
+    const a = (r.tracks[id] = { matches, index: 0, given: {} });
     if (!matches.length) stage(a, "finished", t, 0);
     else stage(a, "rate", t, 10000);
   }
@@ -74,21 +74,15 @@ export function advance(r, t) {
   }
   for (const id of r.players) {
     const a = r.tracks[id];
-    if (a.phase === "scores" && t >= a.until) {
-      a.exchanged.push(a.partner);
-      stage(a, "pending", t, 0);
+    if (
+      a.phase === "pending" &&
+      a.matches.every((x) => Object.hasOwn(r.tracks[x].given, id))
+    ) {
+      if (a.matches.length === 1) stage(a, "scores", t, 2000);
+      else stage(a, "summary", t, 3000);
     }
-    if (a.phase === "pending") {
-      const x = a.matches.find(
-        (x) => !a.exchanged.includes(x) && Object.hasOwn(r.tracks[x].given, id),
-      );
-      if (x !== undefined) {
-        a.partner = x;
-        stage(a, "scores", t, 2000);
-      } else if (a.exchanged.length === a.matches.length)
-        stage(a, "summary", t, 3000);
-    }
-    if (a.phase === "summary" && t >= a.until) stage(a, "finished", t, 0);
+    if ((a.phase === "summary" || a.phase === "scores") && t >= a.until)
+      stage(a, "finished", t, 0);
     if (a.phase === "finished") {
       if (id > 0 && !r.left.includes(id) && !a.released)
         next = Math.min(next, t + 1);
@@ -106,9 +100,7 @@ export function advance(r, t) {
 }
 export function arrowView(r, id) {
   const a = r.tracks?.[id];
-  const shown = a
-    ? [...a.exchanged, ...(a.phase === "scores" ? [a.partner] : [])]
-    : [];
+  const shown = a && ["scores", "summary"].includes(a.phase) ? a.matches : [];
   const ratings = Object.fromEntries(
     shown.map((x) => [x, [a.given[x], r.tracks[x].given[id]]]),
   );
@@ -128,7 +120,7 @@ export function arrowView(r, id) {
       matches: a.matches,
       index: a.index,
       ratings,
-      partner: a.phase === "scores" ? a.partner : a.matches[a.index],
+      partner: a.phase === "scores" ? a.matches[0] : a.matches[a.index],
     }),
   };
 }
