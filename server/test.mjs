@@ -240,6 +240,8 @@ try {
   await act(a, "social", { action: "unblock", to });
   for (const x of users) await act(x, "join", { kind: "arrows" });
   await wait(() => a.s.room?.phase === "select");
+  await act(a, "leave", { queueId: a.s.room.id });
+  assert.equal(a.s.room.phase, "select");
   for (const x of users)
     await act(x, "play", {
       nonce: a.s.room.nonce,
@@ -1120,6 +1122,26 @@ try {
       );
     }
 
+    const arrowCard = splash
+      .locator(".cards button")
+      .filter({ hasText: "Стрелы" });
+    const playTab = splash.locator(".oc-nav .play-tab");
+    await arrowCard.click();
+    await splash.locator(".queue-card").waitFor();
+    assert.equal(await splash.locator(".ax").count(), 0);
+    assert.equal(await playTab.innerText(), "");
+    assert.equal(await playTab.locator(".queue-spinner").count(), 1);
+    await splash.screenshot({ path: ".test-queue.png" });
+    await arrowCard.click();
+    await playTab.getByText("Играть").waitFor();
+    await arrowCard.click();
+    await splash.locator(".queue-card").waitFor();
+    await splash.locator(".oc-nav").getByText("Чат", { exact: true }).click();
+    await playTab.locator(".queue-spinner").waitFor();
+    await playTab.click();
+    await playTab.getByText("Играть").waitFor();
+    assert.equal(await splash.locator(".public-chat").count(), 1);
+    await playTab.click();
     for (const game of ["Бутылочка", "Мафия", "Стрелы"]) {
       await splash
         .locator(".practice-games")

@@ -5,13 +5,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ArrowLeft, Check, Heart, Orbit, X } from "lucide-react";
+import { ArrowLeft, Check, Heart, X } from "lucide-react";
 import type { Room, Seat, Cmd } from "./App";
 import "./arrows.css";
 
 type Board = Pick<Room, "players" | "dead" | "selected">;
 type Game = Room & {
-  previous?: Board;
   ready: number[];
   matches: number[];
   index: number;
@@ -194,7 +193,6 @@ export function Arrows({
   const r = room as Game,
     p = r.phase,
     select = p === "select",
-    waiting = p === "wait",
     paused = p === "paused";
   const [picks, set] = useState<number[]>(r.draft ?? []);
   const [local, setLocal] = useState(false),
@@ -255,9 +253,9 @@ export function Arrows({
     summary: 3,
   };
   const showBoard = select || p === "reveal" || review;
-  const canReview = waiting ? !!r.previous : !select && p !== "reveal";
+  const canReview = !select && p !== "reveal";
   function leave() {
-    if (waiting || paused || confirm("Выйти из игры?")) cmd("leave");
+    if (paused || confirm("Выйти из игры?")) cmd("leave");
   }
   function back() {
     if (!canReview) return leave();
@@ -266,8 +264,6 @@ export function Arrows({
   }
   const title = review ? (
     "Результаты выбора"
-  ) : waiting ? (
-    "Ищем участников"
   ) : select ? (
     r.done ? (
       "Выбор подтверждён"
@@ -403,28 +399,7 @@ export function Arrows({
           />
         )}
       </div>
-      {waiting ? (
-        <div className="ax-panel">
-          <Orbit size={90} />
-          <h2>{r.previous ? "Поиск следующей игры" : "Орбита знакомств"}</h2>
-          {r.previous &&
-            !r.previous.selected[id]?.some((x) =>
-              r.previous!.selected[x]?.includes(id),
-            ) && <p>В этом раунде нет взаимных симпатий</p>}
-          <div>
-            Участников · {r.players.length}/10
-            <div className="ax-dots">
-              {Array.from({ length: 10 }, (_, i) => (
-                <i
-                  key={i}
-                  style={{ opacity: i < r.players.length ? 1 : 0.2 }}
-                />
-              ))}
-            </div>
-          </div>
-          <button onClick={leave}>Отменить поиск</button>
-        </div>
-      ) : showBoard ? (
+      {showBoard ? (
         <div className="ax-field">
           <small className="ax-hint">
             {select ? (

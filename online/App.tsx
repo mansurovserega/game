@@ -71,6 +71,7 @@ export type Seat = Pick<User, "name" | "gender" | "color" | "photo"> & {
   id?: number;
 };
 export type Room = {
+  previous?: Pick<Room, "players" | "dead" | "selected">;
   kiss?: (boolean | null)[];
   roomChat?: Message[];
   bots?: Record<number, Seat>;
@@ -1287,17 +1288,8 @@ function World({
     const t = setInterval(() => N(Date.now() + delta), 300);
     return () => clearInterval(t);
   }, [data.now]);
-  const {
-    users,
-    me,
-    room,
-    messages,
-    alerts,
-    friends,
-    present,
-    ledger,
-    rewards,
-  } = data;
+  const { users, me, messages, alerts, friends, present, ledger, rewards } =
+    data;
   const id = me.id,
     u = users[id],
     other = users[who];
@@ -1305,6 +1297,13 @@ function World({
     claimed = me.day === d,
     i = claimed ? me.streak - 1 : me.day === d - 1 ? me.streak % 7 : 0;
   const unread = messages.filter((x) => x.recipient === id && !x.seen);
+  const queue =
+    data.room?.kind === "arrows" && data.room.phase === "wait"
+      ? data.room
+      : null;
+  const room = queue ? null : data.room;
+  const cancelSearch = () => queue && cmd("leave", { queueId: queue.id });
+  const searchLabel = "Отменить поиск игры «Стрелы»";
   const bottleOpen = room?.kind === "bottle" && page === 1;
   useLayoutEffect(() => {
     const viewport = window.visualViewport;
@@ -1356,6 +1355,7 @@ function World({
   };
   useEffect(() => {
     if (room) go(1);
+    if (queue) setHall(null);
   }, [room?.id]);
   useEffect(() => {
     if (page === 9 && unread.some((x) => x.sender === who))
@@ -1508,13 +1508,18 @@ function World({
               key={n}
               className={n === 1 ? "play-tab" : undefined}
               aria-current={page === n ? "page" : undefined}
-              onClick={() => go(n)}
+              aria-label={n === 1 && queue ? searchLabel : undefined}
+              onClick={() => (n === 1 && queue ? cancelSearch() : go(n))}
             >
-              <Icon />
+              {n === 1 && queue ? (
+                <span className="queue-spinner" aria-hidden="true" />
+              ) : (
+                <Icon />
+              )}
               {n === 13 && unseen > 0 && (
                 <small className="chat-count">{Math.min(99, unseen)}</small>
               )}
-              <span>{label}</span>
+              {!(n === 1 && queue) && <span>{label}</span>}
             </button>
           ))}
         </nav>
@@ -1661,26 +1666,55 @@ function World({
                 {(Object.keys(games) as Kind[]).map((k, j) => (
                   <button
                     key={k}
+                    disabled={!!queue && k !== "arrows"}
+                    className={
+                      k === "arrows" && queue ? "queue-card" : undefined
+                    }
+                    aria-label={
+                      k === "arrows" && queue ? searchLabel : undefined
+                    }
                     onClick={() =>
-                      k === "arrows" ? cmd("join", { kind: k }) : setHall(k)
+                      k === "arrows"
+                        ? queue
+                          ? cancelSearch()
+                          : cmd("join", { kind: k })
+                        : setHall(k)
                     }
                   >
-                    <img src={[bottle, cupid, masks][j]} />
+                    <img src={[bottle, cupid, masks][j]} alt="" />
                     <b>{games[k]}</b>
-                    <small>
-                      В ожидании ·{" "}
-                      {data.waiting
-                        .filter((x) => x.kind === k)
-                        .reduce((a, x) => a + x.count, 0)}
-                    </small>
+                    {k === "arrows" && queue ? (
+                      <small>Поиск · {queue.players.length}/10</small>
+                    ) : (
+                      <small>
+                        В ожидании ·{" "}
+                        {data.waiting
+                          .filter((x) => x.kind === k)
+                          .reduce((a, x) => a + x.count, 0)}
+                      </small>
+                    )}
                   </button>
                 ))}
               </div>
+              {queue?.previous && (
+                <button
+                  className="queue-review"
+                  onClick={() =>
+                    cmd("reviewArrows", { room: queue.id, review: true })
+                  }
+                >
+                  Результаты прошлого раунда <ChevronRight size={16} />
+                </button>
+              )}
               <section className="practice-games">
                 <h2>Игра с ботами</h2>
                 <small>Вы и 9 ботов · Без ожидания других игроков</small>
                 {(Object.keys(games) as Kind[]).map((kind, i) => (
-                  <button key={kind} onClick={() => cmd("practice", { kind })}>
+                  <button
+                    disabled={!!queue}
+                    key={kind}
+                    onClick={() => cmd("practice", { kind })}
+                  >
                     <img src={[bottle, cupid, masks][i]} alt="" />
                     <b>{games[kind]} с ботами</b>
                     <ChevronRight size={18} />

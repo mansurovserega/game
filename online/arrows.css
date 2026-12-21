@@ -120,9 +120,6 @@
 .ax .ax-seat .ax-tag:has(.ready) {
   box-shadow: 0 0 4px #4cffad;
 }
-.ax .ax-dots i {
-  width: min(6cqw, 26px);
-}
 .ax-row {
   display: grid;
   grid-template-rows: repeat(5, minmax(0, 1fr));
@@ -198,8 +195,7 @@
   font-size: 11px;
   color: white;
 }
-.ax-tag i,
-.ax-dots i {
+.ax-tag i {
   width: 9px;
   height: 9px;
   background: #cdc8db;
@@ -292,17 +288,6 @@
   margin: 0;
   color: #ffde88;
   font-size: clamp(18px, 6cqw, 32px);
-}
-.ax-dots {
-  display: flex;
-  gap: 7px;
-  margin-top: 8px;
-}
-.ax-dots i {
-  width: 32px;
-  height: 6px;
-  border-radius: 12px;
-  background: #cda5ff;
 }
 .ax-panel > .ax-photo,
 .ax-bot .ax-photo {

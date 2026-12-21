@@ -138,7 +138,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "arrows-volley-3" });
+    res.json({ ok: true, database, release: "arrows-queue-4" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -1051,6 +1051,12 @@ async function command(c, b) {
       await lobby.handle(id, b, now);
       break;
     case "leave":
+      // A delayed cancel must never eject someone from a match that just started.
+      if (
+        b.queueId !== undefined &&
+        (r?.kind !== "arrows" || r.phase !== "wait" || r.id !== b.queueId)
+      )
+        return;
       check(r);
       if (r.practice) practices.delete(id);
       else await exitRoom(r, id, now);
