@@ -244,7 +244,11 @@ try {
     await act(x, "play", {
       nonce: a.s.room.nonce,
       value:
-        x.s.users[x.s.me.id].gender === a.s.users[uid].gender ? [to] : [uid],
+        x === a
+          ? Array(10).fill(to)
+          : x.s.users[x.s.me.id].gender === a.s.users[uid].gender
+            ? [to]
+            : [uid],
     });
   await wait(() => a.s.room?.phase === "reveal");
   await wait(
@@ -330,6 +334,14 @@ try {
         )
         .get(to).n,
       100,
+    );
+    assert.equal(
+      db
+        .prepare(
+          "SELECT quantity FROM arrows_selections WHERE sender=? AND recipient=?",
+        )
+        .get(uid, to).quantity,
+      10,
     );
     db.exec("INSERT INTO staff_log VALUES " + logs);
     db.exec(
@@ -1200,13 +1212,36 @@ try {
         }
         for (const el of await table.locator(".ax-person:enabled").all())
           await el.click();
+        const firstCard = table.locator(".ax-person:enabled").first();
+        for (let tap = 0; tap < 10; tap++) await firstCard.click();
+        assert.equal(await firstCard.locator(".ax-mark").innerText(), "×10");
+        await table.locator(".ax-minus").first().click();
+        assert.equal(await firstCard.locator(".ax-mark").innerText(), "×9");
         await splash.screenshot({ path: ".test-ax.png" });
         await table.getByLabel("Подтвердить выбор").click();
         await table.locator(".ax-lines").waitFor();
         await splash.waitForTimeout(1300);
         await splash.screenshot({ path: ".test-ax-reveal.png" });
-        const n = await table.locator(".ax-lines .both").count();
-        if (n) {
+        assert.equal(
+          await splash.getByText("Это действие сейчас недоступно").count(),
+          0,
+        );
+        const filter = table.locator("button.ax-tag").first();
+        await filter.click();
+        assert((await table.locator(".ax-lines g").count()) < 22);
+        await filter.click();
+        assert.equal(await table.locator(".ax-lines g").count(), 22);
+        assert(
+          await table.locator(".ax-lines g").evaluateAll((gs) =>
+            gs.every((g) => {
+              const line = g.querySelector("path");
+              return (
+                getComputedStyle(line).stroke === getComputedStyle(g).color
+              );
+            }),
+          ),
+        );
+        if (await table.locator(".ax-person.me.mutual").count()) {
           const stars = table.locator(".ax-stars button");
           await stars.first().waitFor();
           await splash.waitForTimeout(460);

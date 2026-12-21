@@ -1,4 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { ArrowLeft, Check, Heart, Orbit, X } from "lucide-react";
 import type { Room, Seat, Cmd } from "./App";
 import "./arrows.css";
@@ -14,6 +20,114 @@ type Game = Room & {
   ratings: Record<number, [number | null, number | null]>;
 };
 type Person = Seat & { age?: number; city?: string; flag?: string };
+const ink = (u: Person) =>
+  u.color || (u.gender === "f" ? "#f7a9dc" : "#a1bcff");
+function Flights({
+  board,
+  left,
+  right,
+  users,
+  focus,
+}: {
+  board: Board;
+  left: number[];
+  right: number[];
+  users: Record<number, Person>;
+  focus: number | null;
+}) {
+  const svg = useRef<SVGSVGElement>(null);
+  const [[width, height], size] = useState([0, 0]);
+  useLayoutEffect(() => {
+    const el = svg.current!;
+    const measure = () => size([el.clientWidth, el.clientHeight]);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // Order both ends of a bundle identically, so opposite directions never share a line.
+  const lines = left.flatMap((a, i) =>
+    right.flatMap((b, j) => {
+      if (focus !== null && focus !== a && focus !== b) return [];
+      const ab = board.selected[a]?.filter((x) => x === b).length ?? 0;
+      const ba = board.selected[b]?.filter((x) => x === a).length ?? 0;
+      return Array.from({ length: ab + ba }, (_, k) => ({
+        a,
+        b,
+        i,
+        j,
+        count: ab + ba,
+        reverse: k >= ab,
+        both: ab > 0 && ba > 0,
+        k,
+      }));
+    }),
+  );
+  const ports = new Map<number, typeof lines>();
+  for (const l of lines)
+    for (const x of [l.a, l.b]) {
+      if (!ports.has(x)) ports.set(x, []);
+      ports.get(x)!.push(l);
+    }
+  const row = height / 5;
+  function port(l: (typeof lines)[number], x: number, index: number) {
+    const list = ports.get(x)!;
+    const gap = Math.min(16, (row * 0.76) / Math.max(1, list.length - 1));
+    return (
+      (index + 0.5) * row + (list.indexOf(l) - (list.length - 1) / 2) * gap
+    );
+  }
+  return (
+    <svg className="ax-lines" ref={svg} aria-hidden="true">
+      {width > 0 &&
+        lines.map((l) => {
+          const { a, b, i, j, reverse, both, k } = l;
+          const start = port(l, a, i),
+            end = port(l, b, j);
+          const from = reverse ? b : a,
+            to = reverse ? a : b;
+          const y1 = reverse ? end : start,
+            y2 = reverse ? start : end;
+          const dir = reverse ? -1 : 1;
+          const x1 = reverse ? width : 0,
+            x2 = width - x1;
+          const gap =
+            (row * 0.76) /
+            Math.max(1, ports.get(to)!.length - 1, ports.get(from)!.length - 1);
+          const h = Math.min(4.5, gap * 0.4),
+            w = Math.min(9, h * 2.2);
+          // Fan steep diagonals across the available width, keeping both ends horizontal.
+          const bend = Math.min(0.35, (l.count - 1) * 0.042);
+          const pivot =
+            width *
+            (0.5 -
+              Math.sign(end - start) *
+                bend *
+                ((2 * k) / Math.max(1, l.count - 1) - 1));
+          const d = ["M", x1, y1, "C", pivot, y1, pivot, y2, x2, y2].join(" ");
+          return (
+            <g
+              key={[a, b, k].join("-")}
+              data-from={from}
+              data-to={to}
+              className={both ? "both" : ""}
+              style={{ color: ink(users[from]) }}
+            >
+              <path
+                d={d}
+                pathLength="1"
+                strokeWidth={Math.min(l.count > 12 ? 1.45 : 2.1, gap * 0.44)}
+              />
+              <polygon
+                points={"0,0 " + -dir * w + "," + -h + " " + -dir * w + "," + h}
+                transform={"translate(" + x2 + " " + y2 + ")"}
+              />
+            </g>
+          );
+        })}
+    </svg>
+  );
+}
 const points = (n: number | null) => (n === null ? "—" : (n - 1) * 25);
 // Offsets are percentages of the square results stage.
 const orbits: Record<number, number[][]> = {
@@ -87,12 +201,29 @@ export function Arrows({
     [bot, setBot] = useState(0);
   const review = paused || r.review || local;
   const board = paused ? r.previous! : r;
-  const male = users[id].gender === "m";
+
   const left = board.players.filter(
       (x) => users[x].gender === users[id].gender,
     ),
     right = board.players.filter((x) => !left.includes(x));
   const chosen = r.done && select ? (r.draft ?? []) : picks;
+  const [focus, highlight] = useState<number | null>(null);
+  const dirty = useRef(false);
+  useEffect(() => {
+    if (!select || r.done || !dirty.current) return;
+    const timer = setTimeout(() => {
+      if (!dirty.current) return;
+      dirty.current = false;
+      cmd("play", { nonce: r.nonce, value: picks, draft: true });
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [picks, r.nonce, r.done, select]);
+  function adjust(x: number, delta: number) {
+    const count = chosen.filter((y) => x === y).length;
+    if (count + delta < 0 || count + delta > 10) return;
+    dirty.current = true;
+    set([...chosen.filter((y) => x !== y), ...Array(count + delta).fill(x)]);
+  }
   const matches = r.matches ?? [],
     other = r.partner,
     ratings = r.ratings ?? {};
@@ -133,76 +264,99 @@ export function Arrows({
     if (r.bots) setLocal(!local);
     else cmd("reviewArrows", { room: r.id, review: !review });
   }
-  const targetName = male
-    ? chosen.length === 1
-      ? "девушку"
-      : "девушек"
-    : chosen.length === 1
-      ? "мужчину"
-      : "мужчин";
-  const title = review
-    ? "Результаты выбора"
-    : waiting
-      ? "Ищем участников"
-      : select
-        ? r.done
-          ? "Вы выбрали " + chosen.length + " " + targetName
-          : male
-            ? "Выберите девушек"
-            : "Выберите мужчин"
-        : p === "reveal"
-          ? "Результаты выбора"
-          : p === "rate"
-            ? "Взаимная симпатия · " + users[other].name
-            : p === "pending"
-              ? "Ожидаем ответную оценку"
-              : p === "scores"
-                ? "Обмен звёздами"
-                : "Ваши взаимные симпатии";
+  const title = review ? (
+    "Результаты выбора"
+  ) : waiting ? (
+    "Ищем участников"
+  ) : select ? (
+    r.done ? (
+      "Выбор подтверждён"
+    ) : (
+      "Выберите, кому отправить стрелы"
+    )
+  ) : p === "reveal" ? (
+    "Результаты выбора"
+  ) : p === "rate" ? (
+    <>
+      Взаимная симпатия ·{" "}
+      <span style={{ color: ink(users[other]) }}>{users[other].name}</span>
+    </>
+  ) : p === "pending" ? (
+    "Ожидаем ответную оценку"
+  ) : p === "scores" ? (
+    "Обмен звёздами"
+  ) : (
+    "Ваши взаимные симпатии"
+  );
   function card(x: number) {
     const u = users[x],
       active = chosen.includes(x) && select,
       ready = r.ready.includes(x),
       sleep = board.dead.includes(x);
+    const amount = chosen.filter((y) => y === x).length;
+    const received = board.players.reduce(
+      (n, y) =>
+        n + (board.selected[y]?.filter((target) => target === x).length ?? 0),
+      0,
+    );
     const incoming = board.players.filter((y) =>
       board.selected[y]?.includes(x),
     );
     const mutual = board.selected[x]?.some((y) => incoming.includes(y));
     return (
-      <button
-        key={x}
-        className={
-          "ax-person" +
-          (x === id ? " me" : "") +
-          (active ? " picked" : "") +
-          (sleep ? " asleep" : "") +
-          (mutual ? " mutual" : "")
-        }
-        disabled={select && (r.done || left.includes(x))}
-        onClick={() => {
-          if (!select) return x < 0 ? setBot(x) : visit(x);
-          const next = active ? chosen.filter((y) => y !== x) : [...chosen, x];
-          set(next);
-          cmd("play", { nonce: r.nonce, value: next, draft: true });
-        }}
-      >
-        {face(u, 180)}
-        <span className="ax-name">
-          <b style={{ color: u.color }}>{u.name}</b>
-          <small>{[u.flag, u.city, u.age].filter(Boolean).join(" ")}</small>
-        </span>
-        <span className="ax-tag">
-          {x === id && "Вы "}
-          {sleep ? (
-            "💤"
-          ) : select ? (
-            <i className={ready ? "ready" : ""} />
-          ) : (
-            <>♥ {incoming.length}</>
+      <div key={x} className="ax-seat">
+        <button
+          className={
+            "ax-person" +
+            (x === id ? " me" : "") +
+            (active ? " picked" : "") +
+            (sleep ? " asleep" : "") +
+            (mutual ? " mutual" : "")
+          }
+          disabled={select && (r.done || left.includes(x))}
+          onClick={() => {
+            if (!select) return x < 0 ? setBot(x) : visit(x);
+            adjust(x, 1);
+          }}
+        >
+          {face(u, 180)}
+          <span className="ax-name">
+            <b style={{ color: ink(u) }}>{u.name}</b>
+            <small>{[u.flag, u.city, u.age].filter(Boolean).join(" ")}</small>
+          </span>
+          {select && (
+            <span className="ax-tag">
+              {x === id && "Вы "}
+              <i className={ready ? "ready" : ""} />
+            </span>
           )}
-        </span>
-        {active && <Check className="ax-mark" opacity={r.done ? 1 : 0.64} />}
-      </button>
+          {active && (
+            <span className="ax-mark">
+              {r.done ? "✓ " : ""}×{amount}
+            </span>
+          )}
+        </button>
+        {active && !r.done && (
+          <button
+            className="ax-minus"
+            aria-label={"Убрать стрелу · " + u.name}
+            onClick={() => adjust(x, -1)}
+          >
+            −
+          </button>
+        )}
+        {!select && (
+          <button
+            className="ax-tag"
+            aria-label={"Стрелы · " + u.name}
+            aria-pressed={focus === x}
+            onClick={() => highlight(focus === x ? null : x)}
+          >
+            {x === id ? "Вы " : ""}
+            {sleep ? "💤 " : ""}♥ {received}
+          </button>
+        )}
+      </div>
     );
   }
   function portrait(x: number, sleep = false) {
@@ -210,7 +364,7 @@ export function Arrows({
     return (
       <div className={"ax-photo" + (sleep ? " asleep" : "")}>
         {face(u, 360)}
-        <strong>
+        <strong style={{ color: ink(u) }}>
           {sleep ? "💤 " : ""}
           {x === id ? "Вы" : u.name}
           <small>{[u.flag, u.city, u.age].filter(Boolean).join(" ")}</small>
@@ -257,26 +411,32 @@ export function Arrows({
             !r.previous.selected[id]?.some((x) =>
               r.previous!.selected[x]?.includes(id),
             ) && <p>В этом раунде нет взаимных симпатий</p>}
-          {["m", "f"].map((g) => {
-            const n = r.players.filter((x) => users[x].gender === g).length;
-            return (
-              <div key={g}>
-                {g === "m" ? "Мужчины" : "Девушки"} · {n}/5
-                <div className="ax-dots">
-                  {[0, 1, 2, 3, 4].map((i) => (
-                    <i key={i} style={{ opacity: i < n ? 1 : 0.2 }} />
-                  ))}
-                </div>
-              </div>
-            );
-          })}
+          <div>
+            Участников · {r.players.length}/10
+            <div className="ax-dots">
+              {Array.from({ length: 10 }, (_, i) => (
+                <i
+                  key={i}
+                  style={{ opacity: i < r.players.length ? 1 : 0.2 }}
+                />
+              ))}
+            </div>
+          </div>
           <button onClick={leave}>Отменить поиск</button>
         </div>
       ) : showBoard ? (
         <div className="ax-field">
-          <div className="ax-label">{male ? "Мужчины" : "Девушки"}</div>
-          <small>{select ? r.ready.length + "/10 готовы" : "♥ Стрелы"}</small>
-          <div className="ax-label">{male ? "Девушки" : "Мужчины"}</div>
+          <small className="ax-hint">
+            {select ? (
+              r.ready.length +
+              "/10 готовы" +
+              (r.done ? "" : " · Нажатие на фото добавляет стрелу")
+            ) : focus === null ? (
+              "Нажмите ♥, чтобы увидеть стрелы игрока"
+            ) : (
+              <button onClick={() => highlight(null)}>Все стрелы</button>
+            )}
+          </small>
           <div className="ax-row">{left.map(card)}</div>
           <div className="ax-mid">
             {select ? (
@@ -286,6 +446,7 @@ export function Arrows({
                     <button
                       aria-label="Подтвердить выбор"
                       onClick={() => {
+                        dirty.current = false;
                         if (sound) tone(260);
                         cmd("play", { nonce: r.nonce, value: chosen });
                       }}
@@ -293,68 +454,11 @@ export function Arrows({
                       <Check size={30} />
                     </button>
                   )}
-                  <small>{chosen.length} из 5</small>
+                  <small>Стрелы · {chosen.length}</small>
                 </>
               )
             ) : (
-              <svg
-                className="ax-lines"
-                viewBox="0 0 100 100"
-                preserveAspectRatio="none"
-              >
-                {board.players.flatMap((x) =>
-                  (board.selected[x] ?? []).map((y) => {
-                    const reverse = right.includes(x),
-                      both = board.selected[y]?.includes(x);
-                    const start =
-                      (reverse ? right : left).indexOf(x) * 20 +
-                      10 +
-                      (both ? (reverse ? 1 : -1) : 0);
-                    const stop =
-                      (reverse ? left : right).indexOf(y) * 20 +
-                      10 +
-                      (both ? (reverse ? 1 : -1) : 0);
-                    const d =
-                      "M " +
-                      (reverse ? 100 : 0) +
-                      " " +
-                      start +
-                      " L " +
-                      (reverse ? 3 : 97) +
-                      " " +
-                      stop;
-                    return (
-                      <g
-                        key={x + "-" + y}
-                        className={
-                          (reverse ? "reverse " : "") +
-                          (both
-                            ? "both"
-                            : x === id || y === id
-                              ? "personal"
-                              : "")
-                        }
-                      >
-                        <path d={d} vectorEffect="non-scaling-stroke" />
-                        <polygon
-                          points={
-                            reverse
-                              ? "0,0 10,-1.2 10,1.2"
-                              : "0,0 -10,-1.2 -10,1.2"
-                          }
-                          transform={
-                            "translate(" +
-                            (reverse ? 0 : 100) +
-                            " " +
-                            stop +
-                            ")"
-                          }
-                        />
-                      </g>
-                    );
-                  }),
-                )}
-              </svg>
+              <Flights {...{ board, left, right, users, focus }} />
             )}
           </div>
           <div className="ax-row">{right.map(card)}</div>

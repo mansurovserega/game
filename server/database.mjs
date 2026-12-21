@@ -53,6 +53,15 @@ if (url) {
   sqlite.exec(read("sqlite.sql"));
   if (
     !sqlite
+      .prepare("PRAGMA table_info(arrows_selections)")
+      .all()
+      .some((c) => c.name === "quantity")
+  )
+    sqlite.exec(
+      "ALTER TABLE arrows_selections ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1 CHECK(quantity BETWEEN 1 AND 10)",
+    );
+  if (
+    !sqlite
       .prepare("PRAGMA table_info(chat_reports)")
       .all()
       .some((c) => c.name === "reason")

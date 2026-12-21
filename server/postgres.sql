@@ -117,6 +117,7 @@ CREATE TABLE IF NOT EXISTS arrows_selections(
  game TEXT REFERENCES arrows_games(id), sender INTEGER, recipient INTEGER,
  PRIMARY KEY(game,sender,recipient)
 );
+ALTER TABLE arrows_selections ADD COLUMN IF NOT EXISTS quantity INTEGER NOT NULL DEFAULT 1 CHECK(quantity BETWEEN 1 AND 10);
 CREATE TABLE IF NOT EXISTS arrows_matches(
  game TEXT REFERENCES arrows_games(id), a INTEGER, b INTEGER, PRIMARY KEY(game,a,b)
 );

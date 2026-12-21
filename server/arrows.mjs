@@ -13,8 +13,10 @@ export function startRatings(r, t) {
     );
     matches.sort(
       (a, b) =>
-        r.selected[a].filter((y) => r.selected[y]?.includes(a)).length -
-        r.selected[b].filter((y) => r.selected[y]?.includes(b)).length,
+        [...new Set(r.selected[a])].filter((y) => r.selected[y]?.includes(a))
+          .length -
+        [...new Set(r.selected[b])].filter((y) => r.selected[y]?.includes(b))
+          .length,
     );
     const a = (r.tracks[id] = { matches, index: 0, given: {} });
     if (!matches.length) stage(a, "finished", t, 0);
@@ -152,7 +154,14 @@ export async function archiveArrows(r, run, closing = false) {
   if (!r.savedSelections && r.phase !== "select") {
     await batch(
       "arrows_selections",
-      r.players.flatMap((x) => (r.selected[x] ?? []).map((y) => [r.id, x, y])),
+      r.players.flatMap((x) =>
+        [...new Set(r.selected[x])].map((y) => [
+          r.id,
+          x,
+          y,
+          r.selected[x].filter((target) => target === y).length,
+        ]),
+      ),
     );
     await batch(
       "arrows_matches",

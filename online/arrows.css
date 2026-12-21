@@ -61,7 +61,7 @@
   padding: 0 3cqw max(8px, env(safe-area-inset-bottom));
   min-height: 0;
   display: grid;
-  grid-template-columns: 36% 28% 36%;
+  grid-template-columns: 33% 34% 33%;
   grid-template-rows: clamp(23px, 5cqh, 42px) minmax(0, 1fr) auto;
   align-items: center;
   font-size: 13px;
@@ -70,6 +70,58 @@
 .ax-field small {
   font-size: 11px;
   color: #c8b8f7;
+}
+.ax-seat {
+  position: relative;
+  min-height: 0;
+}
+.ax-hint {
+  grid-column: 1/-1;
+  justify-self: center;
+}
+.ax .ax-hint button {
+  background: none;
+  border: 0;
+  color: #debfff;
+  font-size: 12px;
+}
+.ax .ax-seat button.ax-tag {
+  display: flex;
+  color: white;
+  border: 0;
+  min-height: 26px;
+  padding: 4px 7px;
+  font-size: 11px;
+}
+.ax .ax-seat button.ax-tag[aria-pressed="true"] {
+  background: #7439b3;
+  box-shadow: 0 0 0 1px white;
+}
+.ax .ax-minus {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 32px;
+  height: 32px;
+  color: white;
+  background: #130d25dd;
+  border: 1px solid #ffffff88;
+  border-radius: 50%;
+  font-size: 22px;
+  line-height: 1;
+}
+.ax .ax-seat .ax-mark {
+  left: 39px;
+  padding: 5px;
+  font-size: 12px;
+  top: 7px;
+  color: white;
+}
+.ax .ax-seat .ax-tag:has(.ready) {
+  box-shadow: 0 0 4px #4cffad;
+}
+.ax .ax-dots i {
+  width: min(6cqw, 26px);
 }
 .ax-row {
   display: grid;
@@ -175,10 +227,11 @@
   animation: ax-in 0.25s;
 }
 .ax .asleep {
-  filter: grayscale(1) brightness(0.55);
-  opacity: 0.65;
+  opacity: 0.8;
 }
 .ax-mid {
+  min-width: 0;
+  min-height: 0;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -201,27 +254,16 @@
   overflow: visible;
   pointer-events: none;
 }
-.ax-lines g {
-  color: #87beff;
-  opacity: 0.68;
-}
-.ax-lines .personal {
-  color: #fff;
-  opacity: 1;
-}
-.ax-lines .both {
-  color: #ff77ee;
-  opacity: 1;
-  filter: drop-shadow(0 0 4px #ff41ed);
-}
 .ax-lines path {
+  fill: none;
   stroke: currentColor;
-  stroke-width: 1.5;
-  animation: ax-flight 1s ease both;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: ax-flight 0.75s ease-out both;
 }
 .ax-lines polygon {
   fill: currentColor;
-  animation: ax-hit 0.45s 0.9s both;
+  animation: ax-hit 0.3s 0.68s both;
 }
 .ax .ax-return,
 .ax-panel > button {
@@ -360,23 +402,12 @@
     scale: 0.76;
   }
 }
-.ax-lines .reverse path {
-  animation-name: ax-back;
-}
 @keyframes ax-flight {
   from {
-    clip-path: inset(-10% 100% -10% -10%);
+    stroke-dashoffset: 1;
   }
   to {
-    clip-path: inset(-10%);
-  }
-}
-@keyframes ax-back {
-  from {
-    clip-path: inset(-10% -10% -10% 100%);
-  }
-  to {
-    clip-path: inset(-10%);
+    stroke-dashoffset: 0;
   }
 }
 .ax-orbit {
@@ -469,10 +500,6 @@
     font-size: 9px;
     padding: 3px;
   }
-  .ax-person .ax-mark {
-    width: 18px;
-    height: 18px;
-  }
 }
 
 .ax-orbit > div:not(.ax-photo) {
@@ -483,4 +510,8 @@
 }
 .ax-orbit > div:not(.ax-photo) small {
   display: none;
+}
+
+.ax .asleep img.avatar {
+  filter: grayscale(1) brightness(0.55);
 }

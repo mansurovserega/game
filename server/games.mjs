@@ -220,7 +220,7 @@ export function progress(r, t, people) {
       r.selected = { ...r.actions };
       for (const x of r.players) {
         if (!r.selected[x] && !r.dead.includes(x)) r.dead.push(x);
-        for (const y of r.selected[x] ?? [])
+        for (const y of new Set(r.selected[x]))
           if (x < y && r.selected[y]?.includes(x)) r.pairs.push([x, y]);
         add(r, x, 4);
       }
@@ -231,9 +231,18 @@ export function progress(r, t, people) {
           r,
           x,
           6,
-          r.players.filter((y) => r.selected[y]?.includes(x)).length,
+          r.players.reduce(
+            (n, y) =>
+              n + (r.selected[y]?.filter((target) => target === x).length ?? 0),
+            0,
+          ),
         );
-        add(r, x, 5, sent.filter((y) => r.selected[y]?.includes(x)).length);
+        add(
+          r,
+          x,
+          5,
+          [...new Set(sent)].filter((y) => r.selected[y]?.includes(x)).length,
+        );
       }
       phase(r, "reveal", 3, t);
     } else if (p === "reveal") startRatings(r, t);
@@ -311,8 +320,9 @@ export function play(r, id, input, t, people) {
     required(
       Array.isArray(v) &&
         (v.length > 0 || input.draft === true) &&
-        v.length <= 5 &&
-        new Set(v).size === v.length &&
+        v.length <= 50 &&
+        new Set(v).size <= 5 &&
+        [...new Set(v)].every((x) => v.filter((y) => y === x).length <= 10) &&
         v.every(
           (x) =>
             r.players.includes(x) && people[x].gender !== people[id].gender,

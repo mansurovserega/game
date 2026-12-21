@@ -63,6 +63,25 @@ const previous = b.turn;
 tick(b);
 assert.notEqual(b.turn, previous);
 assert.equal(view(b, b.turn, people).kiss, undefined);
+const volley = room("arrows", 10);
+assert.throws(() => send(volley, 1, Array(11).fill(2)));
+send(
+  volley,
+  1,
+  [2, 4, 6, 8, 10].flatMap((x) => Array(10).fill(x)),
+);
+send(volley, 2, [1, 1]);
+tick(volley);
+assert.deepEqual(volley.pairs, [[1, 2]]);
+for (const [x, k, n] of [
+  [1, 7, 50],
+  [2, 6, 10],
+  [1, 6, 2],
+  [1, 5, 1],
+])
+  assert.equal(volley.metrics.find((m) => m[1] === x && m[2] === k)[3], n);
+tick(volley);
+assert.deepEqual(view(volley, 1, people).matches, [2]);
 const a = room("arrows", 10);
 assert.equal(a.until, 15000);
 assert.throws(() => send(a, 1, []));
