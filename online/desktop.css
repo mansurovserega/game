@@ -1457,3 +1457,108 @@
     display: none;
   }
 }
+
+/* Compact desktop layout for the embedded VK window. */
+@media (max-width: 959px) {
+  .pc,
+  .pc.slim {
+    --nav: 54px;
+    --side: clamp(208px, 26vw, 248px);
+    --gap: 8px;
+    --head: 54px;
+    font-size: 13px;
+  }
+  .pc.messenger.split {
+    grid-template-columns: var(--nav) 19vw minmax(0, 1fr) var(--side);
+  }
+  .pc .pc-top button,
+  .pc .pc-nav button {
+    padding: 6px;
+  }
+  .pc .pc-top .pc-brand {
+    font-size: 1.1em;
+  }
+  .pc .pc-top .avatar {
+    width: 34px;
+    height: 34px;
+  }
+  .pc .pc-search input {
+    font-size: 12px;
+    padding-left: 38px;
+  }
+  .pc .pc-search svg {
+    left: 10px;
+    width: 18px;
+  }
+  .pc .pc-box,
+  .pc .pc-channels {
+    padding: 7px;
+  }
+  .pc .pc-channels button {
+    padding: 6px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .pc .pc-channels i {
+    font-size: 1.3em;
+  }
+  .pc .pc-side .channel-head {
+    padding: 6px;
+  }
+  .pc .pc-side .channel-head button {
+    padding: 4px;
+    font-size: 13px;
+  }
+  .pc .pc-side .chat-screen .talk form {
+    padding: 5px;
+  }
+  .pc .pc-side .chat-screen .talk form input {
+    font-size: 13px;
+  }
+  .pc .pc-hall-title {
+    gap: 4px;
+  }
+  .pc .pc-hall-title h2 {
+    font-size: 1.1em;
+  }
+  .pc .pc-games button {
+    font-size: 13px;
+    height: 94px;
+  }
+  .pc .pc-tools button {
+    font-size: 11px;
+  }
+  .pc .pc-tabs button {
+    padding: 5px;
+    font-size: 12px;
+  }
+  .pc .pc-tabs svg {
+    display: none;
+  }
+  .pc .oc-home .oc-pair button {
+    gap: 10px;
+  }
+  .pc .oc-pair span {
+    font-size: 1.1em;
+  }
+  .pc .oc-home .oc-stats {
+    padding: 0.45em;
+    gap: 5px;
+  }
+  .pc .oc-stats > b {
+    font-size: 1em;
+    max-width: 24%;
+  }
+  .pc .oc-home .oc-news {
+    height: clamp(165px, 23vh, 225px);
+  }
+}
+.pc .pc-nav button .oc-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin: 0;
+}
+.pc .pc-side .pc-box > button small {
+  white-space: nowrap;
+}

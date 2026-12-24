@@ -32,7 +32,7 @@ import type { State, Cmd, Kind, Room } from "./App";
 import planet from "../orbit.svg";
 import "./desktop.css";
 
-const wide = matchMedia("(min-width: 960px)");
+import { wide } from "./launch";
 function subscribe(cb: () => void) {
   wide.addEventListener("change", cb);
   return () => wide.removeEventListener("change", cb);
@@ -40,7 +40,7 @@ function subscribe(cb: () => void) {
 export function useDesktop() {
   return useSyncExternalStore(
     subscribe,
-    () => document.documentElement.dataset.device === "desktop" && wide.matches,
+    () => document.documentElement.dataset.layout === "desktop",
   );
 }
 type User = State["users"][number];

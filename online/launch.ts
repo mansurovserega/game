@@ -134,7 +134,7 @@ const device = detectDevice(
   navigator,
 );
 document.documentElement.dataset.device = device;
-const wide = matchMedia("(min-width: 960px)");
+export const wide = matchMedia("(min-width: 760px)");
 function layout() {
   document.documentElement.dataset.layout =
     device === "desktop" && wide.matches ? "desktop" : "mobile";

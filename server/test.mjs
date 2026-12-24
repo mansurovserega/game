@@ -1998,7 +1998,7 @@ try {
       .locator(".bt-spin.ready")
       .waitFor({ timeout: 5000 });
     // Resize the same active session. The table must stay mounted on the same server room.
-    await chat.setViewportSize({ width: 1280, height: 720 });
+    await chat.setViewportSize({ width: 910, height: 700 });
     await chat.locator(".pc.playing .bt-room").waitFor();
     await chat.locator(".pc-tools button").nth(1).click();
     await chat.locator(".pc-details button").first().click();
