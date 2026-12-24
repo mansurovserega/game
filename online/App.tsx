@@ -1,6 +1,7 @@
 import { Visitor, type VisitorData } from "./Visitor";
 import { Banner, Panel, Restrictions, type Admin, type Penalty } from "./Admin";
-import { Lobby, Tools, type Meta } from "./Lobby";
+import { MafiaTable, useDossier } from "./MafiaTable";
+import { Lobby, type Meta } from "./Lobby";
 import { BottleTable } from "./BottleTable";
 import { Arrows } from "./Arrows";
 import type { Startup } from "./launch";
@@ -23,8 +24,6 @@ import {
   ChartColumn,
   Send,
   Shield,
-  MoonStar,
-  Sun,
   Check,
 } from "lucide-react";
 import { createAvatar } from "@dicebear/core";
@@ -74,6 +73,8 @@ export type Room = {
   previous?: Pick<Room, "players" | "dead" | "selected">;
   kiss?: (boolean | null)[];
   roomChat?: Message[];
+  channel?: string;
+  round?: string;
   bots?: Record<number, Seat>;
   humanGender?: string;
   meta: Meta;
@@ -325,6 +326,7 @@ const channels = [
   ["📻", "Чат радио"],
   ["🌟", "Поиск друзей"],
   ["🆘", "Помощь по приложению"],
+  ["🎭", "Общий чат Мафии"],
 ];
 function ChannelBar({
   data: d,
@@ -524,6 +526,8 @@ function chatMuteTimer(data: State, now: number, topic = data.topic) {
 }
 function Chat({
   inRoom = false,
+  roomLabel,
+  bookmark,
   muteTimer,
   moderation,
   gift,
@@ -537,6 +541,8 @@ function Chat({
   enabled = true,
 }: {
   inRoom?: boolean;
+  roomLabel?: string;
+  bookmark?: (m: Message) => void;
   muteTimer?: string | null;
   moderation?: ChatModeration;
   gift?: (x: number) => void;
@@ -613,7 +619,7 @@ function Chat({
       <div ref={ref} role={inRoom ? "log" : undefined}>
         {!items.length &&
           (inRoom ? (
-            <small>Чат комнаты</small>
+            <small>{roomLabel || "Чат комнаты"}</small>
           ) : (
             <p>Здесь пока нет сообщений</p>
           ))}
@@ -674,7 +680,7 @@ function Chat({
         })}
       </div>
       {inRoom && !enabled ? (
-        <small>Режим наблюдения</small>
+        <small>{roomLabel || "Режим наблюдения"}</small>
       ) : muteTimer ? (
         <output className="mute-countdown" role="timer" aria-live="off">
           {muteTimer}
@@ -846,6 +852,16 @@ function Chat({
               </>
             ) : (
               <>
+                {bookmark && (
+                  <button
+                    onClick={() => {
+                      bookmark(selected);
+                      close();
+                    }}
+                  >
+                    В досье
+                  </button>
+                )}
                 <button onClick={() => copyMessage(selected)}>
                   {copyState === "Скопировано" ? copyState : "Скопировать"}
                 </button>
@@ -961,11 +977,7 @@ function Table({
         },
       }
     : data.users;
-  const [selection, S] = useState<number[]>([]);
-  useEffect(() => S([]), [r.nonce]);
-  const play = (value: unknown) => cmd("play", { nonce: r.nonce, value });
-
-  const [tab, setTab] = useState("");
+  const [saved, save] = useDossier<Message[]>(r, data.me.id, "messages", []);
   if (r.kind === "arrows")
     return (
       <Arrows
@@ -974,27 +986,58 @@ function Table({
         sound={data.me.sounds !== 0}
       />
     );
-  if (r.kind === "bottle") {
+  const mafia = r.kind === "mafia";
+  const TableView = mafia ? MafiaTable : BottleTable;
+  const title = (mafia ? "Мафия №" : "Бутылочка №") + r.meta.number;
+  {
     const topic = -1 - r.meta.number;
     const action: Cmd = (_, payload) =>
-      cmd("roomAction", { ...payload, room: r.id });
+      cmd("roomAction", { ...payload, room: r.id, channel: r.channel });
     const admin = data.admin;
     return (
-      <BottleTable
-        {...{ data, cmd, now, users, face, visit }}
+      <TableView
+        {...{ data, cmd, now, users, face, visit, gift, saved }}
         room={r}
         chat={
           <Chat
             inRoom
+            key={r.channel ?? "bottle"}
+            roomLabel={
+              mafia
+                ? r.watching
+                  ? "Режим наблюдения"
+                  : !r.channel
+                    ? "Сейчас чат закрыт"
+                    : r.channel === "team"
+                      ? "Чат мафии"
+                      : r.channel === "dead"
+                        ? "Чат выбывших"
+                        : "Чат комнаты"
+                : undefined
+            }
+            bookmark={
+              mafia
+                ? (m) =>
+                    save((old) =>
+                      [m, ...old.filter((x) => x.id !== m.id)].slice(0, 40),
+                    )
+                : undefined
+            }
             me={id}
             users={data.users}
             visit={visit}
             gift={gift}
             items={r.roomChat ?? []}
-            enabled={!r.watching}
+            enabled={!r.watching && (!mafia || !!r.channel)}
             muteTimer={chatMuteTimer(data, now, topic)}
             send={(body, replyId, mentionId) =>
-              cmd("roomChat", { room: r.id, body, replyId, mentionId })
+              cmd("roomChat", {
+                room: r.id,
+                channel: r.channel,
+                body,
+                replyId,
+                mentionId,
+              })
             }
             report={(messageId, reason) =>
               action("report", { action: "report", messageId, reason })
@@ -1010,7 +1053,7 @@ function Table({
                 ? {
                     admin,
                     topic,
-                    name: "Бутылочка №" + r.meta.number,
+                    name: title,
                     cmd: action,
                   }
                 : undefined
@@ -1020,148 +1063,6 @@ function Table({
       />
     );
   }
-  const labels: Record<string, React.ReactNode> = {
-    wait: "Ожидание игроков",
-    end: "Игра завершена",
-  };
-  const voting = ["vote", "again"].includes(p);
-
-  const place = (x: number) => r.players.indexOf(x);
-  const spot = (i: number) => ({
-    left: 50 + 39 * Math.sin((2 * Math.PI * i) / r.meta.capacity) + "%",
-    top: 50 - 39 * Math.cos((2 * Math.PI * i) / r.meta.capacity) + "%",
-  });
-  const seat = (x: number) => {
-    const option = !r.done && r.choices.includes(x);
-    return (
-      <button
-        key={x}
-        disabled={!option}
-        style={spot(place(x))}
-        className={[
-          r.dead.includes(x) ? "gone" : "",
-          selection.includes(x) ? "chosen" : "",
-          option ? "eligible" : "",
-          x === r.turn ? "current" : "",
-        ].join(" ")}
-        onClick={() => {
-          S([x]);
-        }}
-      >
-        {face(users[x], 52)}
-        <small>
-          {place(x) + 1} ·{" "}
-          <span style={{ color: users[x].color }}>
-            {x === id ? "Вы" : users[x].name}
-          </span>
-        </small>
-        {r.roles[x] && <small>{r.roles[x]}</small>}
-      </button>
-    );
-  };
-  const votes = (v: Record<number, number>) =>
-    Object.entries(v).map(([k, x]) => (
-      <small key={k}>
-        <span style={{ color: users[+k].color }}>{users[+k].name}</span> →{" "}
-        <span style={{ color: users[x]?.color }}>
-          {users[x]?.name || "Воздержался"}
-        </span>
-      </small>
-    ));
-  return (
-    <>
-      <section className={"net-game theme" + r.meta.theme}>
-        <div className="net-row">
-          <b>
-            {games[r.kind]} · {r.players.length}/{r.meta.capacity}
-          </b>
-          <button
-            onClick={() => {
-              if (p === "wait" || p === "end" || confirm("Покинуть партию?"))
-                cmd("leave");
-            }}
-          >
-            Выйти из игры
-          </button>
-        </div>
-        {r.bots ? (
-          <small>Игра с ботами · Без изменения статистики</small>
-        ) : (
-          <Tools {...{ data, now, cmd, tab, setTab }} />
-        )}
-        <h3>
-          {r.label || labels[p]}{" "}
-          {r.until > 0 && (
-            <strong>{Math.max(0, Math.ceil((r.until - now) / 1000))} с</strong>
-          )}
-        </h3>
-        <div className="net-ring">
-          <div className="net-core">
-            {["attack", "check", "heal", "don"].includes(p) ? (
-              <MoonStar />
-            ) : (
-              <Sun />
-            )}
-            <small>{p === "wait" ? "Город ждёт" : "Сутки " + r.day}</small>
-          </div>
-          {Array.from(
-            { length: r.meta.capacity },
-            (_, i) =>
-              !r.players.some((x) => place(x) === i) && (
-                <button
-                  className="vacant"
-                  key={"v" + i}
-                  style={spot(i)}
-                  disabled={
-                    r.watching || (!!r.meta.owner && r.meta.owner !== id)
-                  }
-                  onClick={() => setTab("invite")}
-                >
-                  {i + 1}
-                </button>
-              ),
-          )}
-          {r.players.map(seat)}
-        </div>
-        {p === "wait" && (
-          <>
-            <p>
-              {r.kind === "mafia"
-                ? r.meta.owner
-                  ? "Для старта нужно игроков: " + r.meta.capacity
-                  : "Для старта нужно 6, 8 или 10 игроков."
-                : "Нужно 5 девушек и 5 парней."}
-            </p>
-            {r.canStart && (!r.meta.manual || r.meta.owner === id) && (
-              <button className="primary" onClick={() => play("start")}>
-                Начать игру
-              </button>
-            )}
-          </>
-        )}
-        {r.news && <h3>{r.news}</h3>}
-        {r.dead.includes(id) && <p>Вы вне активной игры</p>}
-        {r.note && <p>Только вам · {r.note}</p>}
-        {r.done && <p>Выбор принят</p>}
-        {r.acting && !r.done && (
-          <>
-            <button
-              disabled={!selection.length}
-              className="primary"
-              onClick={() => play(selection[0])}
-            >
-              {selection.length
-                ? "Подтвердить · " + users[selection[0]].name
-                : "Выберите игрока"}
-            </button>
-            {voting && <button onClick={() => play(-1)}>Воздержаться</button>}
-          </>
-        )}
-        {r.teamVotes && votes(r.teamVotes)}
-        {votes(r.votes)}
-      </section>
-    </>
-  );
 }
 
 function DailyReward({
@@ -1304,7 +1205,8 @@ function World({
   const room = queue ? null : data.room;
   const cancelSearch = () => queue && cmd("leave", { queueId: queue.id });
   const searchLabel = "Отменить поиск игры «Стрелы»";
-  const bottleOpen = room?.kind === "bottle" && page === 1;
+  const bottleOpen =
+    (room?.kind === "bottle" || room?.kind === "mafia") && page === 1;
   useLayoutEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
@@ -1657,6 +1559,9 @@ function World({
               data={data}
               now={now}
               cmd={cmd}
+              eclipse={async () => {
+                if (await cmd("topic", { topic: 8 })) go(13);
+              }}
               back={() => setHall(null)}
             />
           ) : (

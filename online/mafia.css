@@ -1,0 +1,443 @@
+#root:has(.mf) > main {
+  display: block;
+  padding: 0;
+  container-type: size;
+  overflow: clip;
+}
+.mf {
+  height: 100%;
+  display: grid;
+  grid-template-rows: 44px minmax(0, 1fr) auto auto auto;
+  isolation: isolate;
+  background: #100b10;
+  color: #fff2d8;
+  --brass: #ecc589;
+}
+.mf-bar,
+.mf-actions,
+.mf-role,
+.mf-host,
+.mf-clock,
+.mf button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mf-bar {
+  gap: 6px;
+  padding: 0 10px;
+  border-bottom: 1px solid #93653f85;
+  background: linear-gradient(#291920, #120d15);
+}
+.mf button {
+  margin: 0;
+}
+.mf-bar button {
+  padding: 8px;
+  color: #fad9a9;
+  background: #ffdfb00c;
+}
+.mf-bar div {
+  flex: 1;
+  text-align: center;
+  padding-left: 42px;
+}
+.mf-bar b {
+  font: 700 16px Georgia;
+  letter-spacing: 3px;
+  color: #ffdeaa;
+}
+.mf-bar small,
+.mf-role small {
+  display: block;
+  font-size: 10px;
+  color: #d2b7a2;
+}
+.mf-scene {
+  position: relative;
+  container-type: size;
+  overflow: hidden;
+  isolation: isolate;
+}
+.mf-scene:before,
+.mf-scene:after,
+.mf-rain {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+}
+.mf-scene:before {
+  background: url(./club.webp) center/100% 100% no-repeat;
+  filter: brightness(1.24) saturate(0.95);
+  transition: filter 1.4s;
+}
+.mf.dark .mf-scene:before {
+  filter: brightness(0.63) saturate(1.1);
+}
+.mf-scene:after {
+  z-index: -1;
+  background:
+    radial-gradient(ellipse 38% 25% at 50% 53%, #1b030dd9, transparent),
+    radial-gradient(ellipse 53% 28% at 50% 0%, #f8ce7c59, transparent),
+    linear-gradient(transparent 81%, #100b10);
+  transition: opacity 1s;
+}
+.mf.dark .mf-scene:after {
+  opacity: 0.45;
+}
+.mf-rain {
+  bottom: 74%;
+  left: 15%;
+  right: 15%;
+  background: repeating-linear-gradient(
+    103deg,
+    transparent 0 11px,
+    #abc6ff45 12px,
+    transparent 13px 23px
+  );
+  mask-image: repeating-linear-gradient(
+    160deg,
+    transparent 0 9px,
+    #000 11px,
+    transparent 25px
+  );
+  animation: mf-rain 0.68s infinite linear;
+}
+@keyframes mf-rain {
+  to {
+    mask-position: 0 53px;
+  }
+}
+.mf-role {
+  position: absolute;
+  inset: 0 0 auto;
+  flex-direction: column;
+  font-size: clamp(11px, 3.5cqw, 16px);
+  font-weight: 800;
+  color: #ffdfad;
+  background: linear-gradient(#0b0716de, transparent);
+  height: 15%;
+  text-shadow: 0 2px 3px black;
+}
+.mf-board {
+  position: absolute;
+  inset: 14% 0 8%;
+}
+.mf .mf-seat,
+.mf-empty {
+  width: min(16cqw, 15cqh, 85px);
+  aspect-ratio: 1;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #170d17;
+  box-shadow:
+    0 0 0 2px #ba8550,
+    0 5px 12px #05020c;
+  transition:
+    opacity 0.4s,
+    left 0.65s,
+    top 0.65s,
+    width 0.65s;
+  touch-action: manipulation;
+}
+.mf-board[data-count="12"] .mf-seat,
+.mf-board[data-count="12"] .mf-empty {
+  width: min(14cqw, 13cqh, 76px);
+}
+.mf-empty {
+  display: grid;
+  place-items: center;
+  background: #12080c85;
+  color: #ffe1ae9c;
+  box-shadow: inset 0 0 0 1px #ecc58986;
+  font: 13px Georgia;
+}
+.mf .mf-seat img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 50%;
+}
+.mf-seat i,
+.mf-seat b,
+.mf-seat small,
+.mf-seat u,
+.mf-seat em {
+  position: absolute;
+  border: 1px solid #ae7745;
+  background: #170e14;
+  color: #ffe1ae;
+  border-radius: 30px;
+  font:
+    700 clamp(9px, 2.6cqw, 12px) "Manrope Variable",
+    sans-serif;
+}
+.mf-seat i {
+  top: -4px;
+  left: -4px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+}
+.mf-seat b,
+.mf-seat small {
+  bottom: -7px;
+  max-width: 118%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 1px 6px;
+}
+.mf-seat small {
+  bottom: 10px;
+  font-size: 9px;
+}
+.mf-seat em,
+.mf-seat u {
+  right: -3px;
+  top: -4px;
+  padding: 2px;
+  text-decoration: none;
+}
+.mf-seat em {
+  top: 42%;
+  width: 13px;
+  height: 13px;
+}
+.mf .mf-seat.self {
+  box-shadow:
+    0 0 0 2px #ffeac6,
+    0 0 15px #ffb752;
+}
+.mf .mf-seat.out img {
+  opacity: 0.5;
+  filter: grayscale(1);
+}
+.mf .mf-seat.available {
+  box-shadow:
+    0 0 0 2px #f6b769,
+    0 0 14px #ff9c37;
+}
+.mf .mf-seat.chosen {
+  box-shadow:
+    0 0 0 3px #acffda,
+    0 0 24px #56ffc8;
+}
+.mf-seat.dim {
+  opacity: 0.48;
+}
+.mf .mf-board .mf-seat.spot {
+  left: 50% !important;
+  top: 39% !important;
+  width: min(20cqw, 17cqh);
+  z-index: 2;
+}
+.mf-host {
+  position: absolute;
+  inset: 22% 23%;
+  flex-direction: column;
+  text-align: center;
+  pointer-events: none;
+  animation: mf-in 0.5s both;
+  text-shadow: 0 2px 4px #0b0304;
+  gap: 1cqh;
+}
+.mf-host > img {
+  position: absolute;
+  width: min(35cqw, 35cqh);
+  opacity: 0.085;
+}
+.mf-host strong {
+  font: bold clamp(13px, min(4.7cqw, 4.3cqh), 24px)/1.08 Georgia;
+  color: #ffe6b6;
+  text-wrap: balance;
+}
+.mf-host small {
+  font-size: clamp(10px, 2.95cqw, 14px);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  max-height: 12cqh;
+  overflow: hidden;
+}
+.mf-clock {
+  position: relative;
+  flex-direction: column;
+  gap: 1px;
+  width: clamp(32px, 12cqh, 58px);
+  aspect-ratio: 1;
+  color: #ffdb94;
+  font-size: 12px;
+}
+.mf-clock > svg:first-child {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke: #eac17a;
+  stroke-width: 2;
+}
+.mf-clock circle {
+  transition: stroke-dashoffset 0.85s linear;
+}
+.mf-board:has(.spot) .mf-host {
+  inset: 51% 23% auto;
+  gap: 2px;
+}
+.mf-board:has(.spot) .mf-clock {
+  position: absolute;
+  bottom: 110%;
+  left: 88%;
+  width: 34px;
+}
+.mf-board:has(.spot) .mf-clock > svg:nth-child(2) {
+  display: none;
+}
+.mf-board:has(.spot) .mf-host strong {
+  font-size: 14px;
+}
+.mf-card,
+.mf-deal {
+  display: grid;
+  place-items: center;
+  background: repeating-linear-gradient(45deg, #53162b 0 2px, #842b43 2px 4px);
+  border: 3px double #ffda8c;
+  border-radius: 5px;
+  box-shadow: 0 4px 14px #0e0209;
+  color: #ffda8c;
+  font: 26px Georgia;
+}
+.mf-card {
+  position: absolute;
+  inset: 0 14%;
+  animation: mf-fly 1s backwards;
+}
+.mf-deal {
+  width: 38px;
+  height: 52px;
+  animation: mf-flip 1.4s both;
+}
+@keyframes mf-fly {
+  from {
+    transform: translate(var(--from-x), var(--from-y)) rotate(150deg)
+      scale(0.45);
+    opacity: 0;
+  }
+}
+@keyframes mf-flip {
+  0%,
+  50% {
+    transform: rotateY(180deg);
+  }
+  to {
+    transform: rotateY(0);
+    background: #fce6bb;
+    color: #321220;
+  }
+}
+@keyframes mf-in {
+  from {
+    opacity: 0;
+    translate: 0 5px;
+  }
+}
+.mf-actions {
+  min-height: 33px;
+  gap: 5px;
+  background: #100b10;
+  color: #d9bda0;
+}
+.mf-actions button,
+.mf-dialog button {
+  padding: 7px 12px;
+  font-size: 12px;
+  color: #ffe1ab;
+  background: linear-gradient(#563125, #31191c);
+  border: 1px solid #b4824b88;
+  border-radius: 13px;
+  gap: 5px;
+}
+.mf-actions button {
+  max-width: 70%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.mf-channel {
+  text-align: center;
+  font-size: 11px;
+  color: #e4b77c;
+  letter-spacing: 0.6px;
+  padding: 5px 0;
+}
+.mf .bt-chat {
+  background: #130e16;
+  border-top: 1px solid #d6a76344;
+}
+.mf .bt-chat [role="log"] {
+  height: clamp(55px, 12cqh, 108px);
+}
+.mf .bt-chat form {
+  background: #291d25;
+  box-shadow: inset 0 0 0 1px #c59d6e66;
+}
+.mf .bt-chat form button {
+  color: #ffdca1;
+}
+.mf-dialog {
+  padding: 0;
+  width: min(90%, 380px);
+  max-height: 72dvh;
+  background: #1e131d;
+  border: 1px solid #996e43;
+  color: #ffefdb;
+}
+.mf-dialog article {
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.mf-dialog button {
+  display: inline-flex;
+  margin: 4px;
+}
+.mf-dialog button[aria-pressed="true"] {
+  border-color: currentColor;
+}
+.mf-close {
+  float: right;
+}
+.mf-rules {
+  line-height: 1.5;
+}
+@container (height<380px) {
+  .mf .bt-chat [role="log"] {
+    height: 50px;
+  }
+  .mf-bar {
+    height: 38px;
+  }
+  .mf-channel {
+    padding: 2px;
+  }
+  .mf-clock > svg:nth-child(2) {
+    display: none;
+  }
+  .mf-host strong {
+    font-size: 12px;
+  }
+  .mf-host small {
+    font-size: 10px;
+  }
+  .mf-actions small {
+    font-size: 10px;
+  }
+}

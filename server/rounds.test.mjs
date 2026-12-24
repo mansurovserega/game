@@ -224,3 +224,27 @@ for (const gender of ["f", "m"])
     assert(!Object.values(r.miss).some(Boolean));
   }
 console.log("Practice tables OK");
+
+{
+  const club = room("mafia", 10);
+  tick(club);
+  tick(club);
+  const citizen = ids.find((i) => club.roles[i] === "Мирный житель"),
+    maf = ids.find((i) => channel(club, i) === "team");
+  assert.ok(maf && citizen);
+  club.teamChat = [{ body: "secret" }];
+  club.deadChat = [{ body: "ghost" }];
+  assert.deepEqual(view(club, maf, people).roomChat, club.teamChat);
+  for (const i of [citizen, 999])
+    assert.deepEqual(view(club, i, people).roomChat, []);
+  const guess = { value: maf, extra: "guess", nonce: club.nonce };
+  play(club, citizen, guess, club.until - 1, people);
+  assert.throws(() => play(club, citizen, guess, club.until - 1, people));
+  assert.equal(view(club, citizen, people).guesses[club.day], maf);
+  assert.deepEqual(view(club, maf, people).guesses, {});
+  tick(club);
+  assert.deepEqual(view(club, citizen, people).history, []);
+  club.dead.push(citizen);
+  assert.deepEqual(view(club, citizen, people).roomChat, club.deadChat);
+  assert.deepEqual(view(club, 999, people).roomChat, []);
+}

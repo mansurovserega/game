@@ -318,6 +318,21 @@ try {
   for (const x of users) await act(x, "leave");
   for (const x of users.slice(0, 6)) await act(x, "join", { kind: "mafia" });
   await wait(() => a.s.room?.canStart);
+  const postClub = { room: a.s.room.id, body: "club test" };
+  await act(a, "roomChat", { ...postClub, channel: "room" });
+  await wait(() => a.s.room.roomChat.some((m) => m.body === postClub.body));
+  assert.equal(
+    (
+      await a
+        .timeout(3000)
+        .emitWithAck("command", {
+          type: "roomChat",
+          ...postClub,
+          channel: "team",
+        })
+    ).error,
+    "Сейчас этот канал недоступен",
+  );
   await act(a, "play", { nonce: a.s.room.nonce, value: "start" });
   await wait(() => a.s.room?.phase === "count");
   assert.equal(Object.keys(a.s.room.roles).length, 0);
@@ -1213,7 +1228,7 @@ try {
         .locator(".practice-games")
         .getByText(game + " с ботами")
         .click();
-      const table = splash.locator(".net-game,.bt-room,.ax");
+      const table = splash.locator(".mf,.bt-room,.ax");
       await table.waitFor();
       assert.equal(await splash.locator(".oc-nav").count(), 0);
       if (game === "Бутылочка") {
@@ -1280,10 +1295,22 @@ try {
       }
       assert.equal(
         await splash
-          .locator(".bt-seat img.avatar,.net-game img.avatar,.ax img.avatar")
+          .locator(".bt-seat img.avatar,.mf-seat img.avatar,.ax img.avatar")
           .count(),
         10,
       );
+      if (game === "Мафия") {
+        await splash.setViewportSize({ width: 390, height: 844 });
+        await splash.waitForTimeout(750);
+        await splash.screenshot({ path: ".test-mafia.png" });
+        await table.locator(".mf-seat").nth(1).click();
+        await table.getByText("Подозреваю", { exact: true }).click();
+        await table.getByLabel("Закрыть", { exact: true }).click();
+        await table.locator(".mf-seat em").waitFor();
+        await table.locator(".mf-deal").waitFor();
+        await splash.waitForTimeout(1700);
+        await splash.screenshot({ path: ".test-deal.png" });
+      }
       if (game === "Стрелы") {
         for (const width of [320, 390]) {
           await splash.setViewportSize({
@@ -1738,7 +1765,7 @@ try {
     const switcher = chat.getByLabel("Переключить чат");
     await switcher.click();
     const directory = chat.locator("dialog.directory");
-    assert.equal(await directory.locator(".channel-row button").count(), 8);
+    assert.equal(await directory.locator(".channel-row button").count(), 9);
     assert(
       await directory.evaluate((d) => {
         d.scrollTop = d.scrollHeight;
@@ -1750,7 +1777,7 @@ try {
     );
     await directory.getByLabel("Закрыть список").click();
     await switcher.click();
-    assert.equal(await chat.locator(".channel-title").count(), 8);
+    assert.equal(await chat.locator(".channel-title").count(), 9);
     await chat.screenshot({ path: ".test-channels.png" });
     await chat
       .locator(".channel-title")

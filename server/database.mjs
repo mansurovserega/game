@@ -188,6 +188,32 @@ await tx(async () => {
     "ALTER TABLE orbita.restrictions ADD COLUMN notice_seen INTEGER NOT NULL DEFAULT 0",
   );
 });
+// The original game channels remain archived under 104–106.
+await tx(async () => {
+  if (
+    !(
+      await run(
+        "INSERT INTO orbita.chat_migrations VALUES('eclipse-8') ON CONFLICT DO NOTHING",
+      )
+    ).changes
+  )
+    return;
+  if (sqlite)
+    sqlite.exec(`
+ CREATE TABLE eclipse_posts(id INTEGER PRIMARY KEY,topic INTEGER NOT NULL CHECK(topic BETWEEN 1 AND 8 OR topic BETWEEN 104 AND 106),sender INTEGER NOT NULL REFERENCES account(id),body TEXT NOT NULL,stamp BIGINT NOT NULL,reply_to INTEGER REFERENCES account(id),is_notice INTEGER NOT NULL DEFAULT 0);
+ INSERT INTO eclipse_posts SELECT id,topic,sender,body,stamp,reply_to,is_notice FROM topic_messages;
+ DROP TABLE topic_messages;
+ ALTER TABLE eclipse_posts RENAME TO topic_messages;
+ CREATE INDEX topic_history ON topic_messages(topic,id);`);
+  else {
+    await run(
+      "ALTER TABLE orbita.topic_messages DROP CONSTRAINT IF EXISTS topic_messages_topic_check",
+    );
+    await run(
+      "ALTER TABLE orbita.topic_messages ADD CONSTRAINT topic_messages_topic_check CHECK(topic BETWEEN 1 AND 8 OR topic BETWEEN 104 AND 106)",
+    );
+  }
+});
 let tail = Promise.resolve();
 export function serial(f) {
   const result = tail.then(() => context.exit(f));

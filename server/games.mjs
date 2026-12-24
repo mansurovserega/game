@@ -83,6 +83,11 @@ function start(r, t, people) {
     phase(r, "select", 15, t);
   }
   if (r.kind === "mafia") {
+    r.round = randomUUID();
+    r.history = [];
+    r.guesses = {};
+    r.favorites = {};
+    r.rematch = [];
     const cards = deal(r.players.length);
     r.players.forEach((x, i) => (r.roles[x] = cards[i]));
     phase(r, "count", 5, t);
@@ -120,7 +125,7 @@ function win(r, t) {
         if (!!mob(r, x) === !!red) add(r, x, red ? 11 : 10);
       }
     r.news = red ? "Победа мафии" : "Победа города";
-    phase(r, "end", 10, t);
+    phase(r, "end", 45, t);
     return true;
   }
   return false;
@@ -129,6 +134,13 @@ function mafia(r, t) {
   const p = r.phase,
     a = r.actions;
   const move = (k) => phase(r, k, durations[k], t);
+  const remember = (target) =>
+    (r.history ??= []).push({ day: r.day, phase: p, target, votes: { ...a } });
+  if (["vote", "again", "don", "check", "heal", "word"].includes(p))
+    remember(
+      p === "word" ? r.nominee : leaders(a).length === 1 ? leaders(a)[0] : null,
+    );
+
   for (const x of actors(r)) {
     r.miss[x] = Object.hasOwn(a, x) ? 0 : (r.miss[x] || 0) + 1;
     if (r.miss[x] >= 2) r.dead.push(x);
@@ -147,6 +159,7 @@ function mafia(r, t) {
         don = alive(r).find((x) => r.roles[x] === "Дон");
       r.victim =
         high.length === 1 ? high[0] : high.includes(a[don]) ? a[don] : null;
+      remember(r.victim);
     }
     if (p === "don" || p === "check")
       for (const [x, y] of Object.entries(a)) {
@@ -162,8 +175,10 @@ function mafia(r, t) {
     for (const k of seq.slice(seq.indexOf(p) + 1))
       if (actors({ ...r, phase: k }).length) return move(k);
     r.healed = p === "heal" ? (Object.values(a)[0] ?? null) : null;
+    r.fallen = null;
     r.news = "Ночью никто не выбыл";
     if (r.victim && r.victim !== r.healed && alive(r).includes(r.victim)) {
+      r.fallen = r.victim;
       r.dead.push(r.victim);
       r.news =
         "Выбыл №" +
@@ -181,6 +196,7 @@ function mafia(r, t) {
   }
   if (p === "vote" || p === "again") {
     r.votes = a;
+    r.nominee = null;
     const top = leaders(
       Object.fromEntries(
         Object.entries(a).filter(([, x]) => alive(r).includes(x)),
@@ -284,6 +300,49 @@ export function progress(r, t, people) {
   }
 }
 export function play(r, id, input, t, people) {
+  if (r.kind === "mafia" && input.extra) {
+    required(
+      r.players.includes(id) &&
+        !r.left.includes(id) &&
+        input.nonce === r.nonce &&
+        t < r.until,
+    );
+    const x = input.value;
+    if (input.extra === "guess") {
+      required(
+        ["attack", "don", "check", "heal"].includes(r.phase) &&
+          r.roles[id] === "Мирный житель" &&
+          alive(r).includes(id) &&
+          alive(r).includes(x) &&
+          x !== id,
+      );
+      const picks = ((r.guesses ??= {})[id] ??= {});
+      required(!picks[r.day]);
+      picks[r.day] = x;
+    } else if (input.extra === "favorite") {
+      required(
+        r.phase === "end" &&
+          x !== id &&
+          r.players.includes(x) &&
+          !r.favorites?.[id],
+      );
+      (r.favorites ??= {})[id] = x;
+    } else {
+      required(
+        input.extra === "rematch" &&
+          r.phase === "end" &&
+          !r.rematch?.includes(id),
+      );
+      (r.rematch ??= []).push(id);
+      if (
+        r.players.every(
+          (y) => y < 0 || r.left.includes(y) || r.rematch.includes(y),
+        )
+      )
+        r.until = t;
+    }
+    return;
+  }
   if (r.phase === "rating") return rate(r, id, input, t);
   required(
     input.nonce === r.nonce &&
@@ -370,12 +429,14 @@ export function leave(r, id, t, people) {
   }
 }
 export function channel(r, id) {
+  if (r.kind === "mafia" && (!r.players.includes(id) || r.left.includes(id)))
+    return "";
   if (r.kind !== "mafia" || ["wait", "count", "end"].includes(r.phase))
     return "room";
   if (r.dead.includes(id)) return "dead";
   if (r.phase === "attack" && mob(r, id)) return "team";
   if (
-    ["day", "tie"].includes(r.phase) ||
+    ["dawn", "day", "vote", "again", "tie", "verdict"].includes(r.phase) ||
     (r.phase === "word" && r.nominee === id)
   )
     return "room";
@@ -406,7 +467,21 @@ export function view(r, id, people) {
     turn: r.turn,
     target: r.target,
     kiss: p === "result" ? r.kiss : undefined,
-    roomChat: r.kind === "bottle" ? (r.roomChat ?? []) : undefined,
+    roomChat:
+      r.kind === "arrows" ? undefined : (r[(team || "room") + "Chat"] ?? []),
+    ...(r.kind === "mafia" && {
+      round: r.round,
+      nominee: ["word", "verdict"].includes(p) ? r.nominee : undefined,
+      fallen: p === "dawn" ? r.fallen : undefined,
+      guesses: r.guesses?.[id] ?? {},
+      history: (r.history ?? []).filter(
+        (e) => p === "end" || ["vote", "again", "word"].includes(e.phase),
+      ),
+      ...(p === "end" && {
+        favorites: r.favorites ?? {},
+        rematch: r.rematch ?? [],
+      }),
+    }),
     news: r.news,
     channel: team,
     log: r.log

@@ -41,6 +41,7 @@ import {
   view,
   practiceGame,
   tickPractice,
+  channel,
 } from "./games.mjs";
 import { gifts, prices } from "../gifts.ts";
 const {
@@ -138,7 +139,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "touch-icon-1" });
+    res.json({ ok: true, database, release: "mafia-club-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -322,10 +323,11 @@ const topics = [
   "Радиоволна",
   "Созвездие",
   "Сигнал SOS",
+  "Затмение",
 ];
 const personalQueries = {
   unreadTopics:
-    "SELECT m.topic,count(*) AS total FROM (SELECT 0 AS topic,id,sender FROM orbita.messages WHERE recipient IS NULL UNION ALL SELECT topic,id,sender FROM orbita.topic_messages WHERE topic<=7) m LEFT JOIN orbita.chat_prefs p ON p.topic=m.topic AND p.uid=? WHERE m.sender<>? AND m.id>COALESCE(p.last_read,0) AND NOT EXISTS(SELECT 1 FROM orbita.hidden_posts h WHERE h.topic=m.topic AND h.message_id=m.id) GROUP BY m.topic",
+    "SELECT m.topic,count(*) AS total FROM (SELECT 0 AS topic,id,sender FROM orbita.messages WHERE recipient IS NULL UNION ALL SELECT topic,id,sender FROM orbita.topic_messages WHERE topic<=8) m LEFT JOIN orbita.chat_prefs p ON p.topic=m.topic AND p.uid=? WHERE m.sender<>? AND m.id>COALESCE(p.last_read,0) AND NOT EXISTS(SELECT 1 FROM orbita.hidden_posts h WHERE h.topic=m.topic AND h.message_id=m.id) GROUP BY m.topic",
   me: "SELECT id,balance,day,streak,birthday,tutorial,(SELECT sounds FROM orbita.preferences WHERE uid=account.id) AS sounds FROM orbita.account LEFT JOIN orbita.onboarding ON uid=id WHERE id=?",
   offers:
     "SELECT proposer,proposal FROM orbita.relationships WHERE (lo=? OR hi=?) AND proposer IS NOT NULL AND proposer<>?",
@@ -933,11 +935,16 @@ async function command(c, b) {
       );
       break;
     case "roomAction": {
-      check(r?.kind === "bottle" && r.id === b.room);
+      check(["mafia", "bottle"].includes(r?.kind) && r.id === b.room);
+      const key = (channel(r, id) || "room") + "Chat";
+      const active = { roomChat: r[key] ?? [] };
+      if (r.kind === "mafia")
+        check(b.channel === channel(r, id), "Канал изменился");
       const topic = -1 - r.meta.number;
-      const name = "Бутылочка №" + r.meta.number;
+      const name =
+        (r.kind === "mafia" ? "Мафия №" : "Бутылочка №") + r.meta.number;
       if (b.action === "report") {
-        const post = roomPost(r, b.messageId);
+        const post = roomPost(active, b.messageId);
         check(
           post.sender !== id &&
             ["Флуд", "Неадекватное поведение", "Реклама", "Интим"].includes(
@@ -971,39 +978,53 @@ async function command(c, b) {
         },
         {
           alert,
-          room: r,
+          room: active,
           topics: { [topic]: name },
-          publicMessage: () => roomPost(r, b.messageId),
+          publicMessage: () => roomPost(active, b.messageId),
         },
       );
+      r[key] = active.roomChat;
       if (!r.practice) await save(r);
       break;
     }
     case "roomChat": {
       check(
-        r?.kind === "bottle" &&
+        ["mafia", "bottle"].includes(r?.kind) &&
           r.id === b.room &&
           r.players.includes(id) &&
           !r.left.includes(id),
         "Чат доступен участникам стола",
       );
+      const ch = channel(r, id);
+      check(
+        ch && (r.kind !== "mafia" || ch === b.channel),
+        "Сейчас этот канал недоступен",
+      );
+      const key = ch + "Chat";
+      const active = { roomChat: r[key] ?? [] };
       const body = clean(b.body, 180);
-      const reply_to = b.replyId == null ? null : roomPost(r, b.replyId).sender;
+      const reply_to =
+        b.replyId == null ? null : roomPost(active, b.replyId).sender;
       if (b.mentionId != null)
         await notifyMention(
           id,
-          roomPost(r, b.mentionId).sender,
+          roomPost(active, b.mentionId).sender,
           body,
-          "Бутылочка №" + r.meta.number,
+          (r.kind === "mafia" ? "Мафия №" : "Бутылочка №") + r.meta.number,
         );
       const line = {
-        id: Math.max(now, (r.roomChat?.at(-1)?.id ?? 0) + 1),
+        id: Math.max(
+          now,
+          (r.lastMessage ?? 0) + 1,
+          (active.roomChat.at(-1)?.id ?? 0) + 1,
+        ),
         sender: id,
         body,
         stamp: now,
         reply_to,
       };
-      r.roomChat = [...(r.roomChat ?? []), line].slice(-4);
+      r.lastMessage = line.id;
+      r[key] = [...active.roomChat, line].slice(r.kind === "mafia" ? -40 : -4);
       if (!r.practice) await save(r);
       break;
     }
@@ -1200,7 +1221,9 @@ async function tick() {
       continue;
     }
     if (r.phase === "end" && now >= r.until) {
-      if (r.kind === "arrows" && r.selected[id])
+      if (r.kind === "mafia" && r.rematch?.includes(id))
+        practices.set(id, practiceGame("mafia", id, r.humanGender, now));
+      else if (r.kind === "arrows" && r.selected[id])
         practices.set(id, practiceGame("arrows", id, r.humanGender, now));
       else practices.delete(id);
       broadcast();

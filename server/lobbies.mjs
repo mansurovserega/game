@@ -5,7 +5,7 @@ import {
   scryptSync,
   timingSafeEqual,
 } from "node:crypto";
-import { create, join, leave, view } from "./games.mjs";
+import { create, join, leave, view, canStart, play } from "./games.mjs";
 import { labels } from "../mafiaEngine.ts";
 const costs = {
   bottle: { 1: 1000, 3: 2700, 6: 5000, 12: 9000, 24: 16000 },
@@ -158,7 +158,7 @@ export async function directory({
   function room(r, id, u) {
     const watching = r.spectators.includes(id);
     const data = view(r, id, u);
-    delete data.channel;
+    if (r.kind !== "mafia") delete data.channel;
     delete data.log;
     if (watching) data.canStart = false;
     return { ...data, watching, meta: info(r, id, u) };
@@ -181,7 +181,23 @@ export async function directory({
           .filter((x) => r.lastTable[x])
           .map((x) => [x, r.lastTable[x]]),
       );
-    if (next.players.length && r.roomChat) next.roomChat = r.roomChat;
+    if (r.kind === "bottle" && next.players.length && r.roomChat)
+      next.roomChat = r.roomChat;
+    if (
+      next.kind === "mafia" &&
+      next.phase === "wait" &&
+      canStart(next, u) &&
+      next.players.every((x) => r.rematch?.includes(x)) &&
+      (!next.meta.manual || next.players.includes(next.meta.owner))
+    ) {
+      play(
+        next,
+        next.meta.manual ? next.meta.owner : next.players[0],
+        { nonce: next.nonce, value: "start" },
+        now,
+        u,
+      );
+    }
     await save(next);
   }
   async function exit(r, id, t) {
