@@ -139,7 +139,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "mafia-club-1" });
+    res.json({ ok: true, database, release: "mafia-reconnect-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -312,7 +312,28 @@ const lobby = await directory({
   tx,
   alert,
 });
-const practices = new Map();
+await run(
+  "CREATE TABLE IF NOT EXISTS orbita.practice_sessions(uid INTEGER PRIMARY KEY, payload TEXT NOT NULL, stamp BIGINT NOT NULL)",
+);
+await run(
+  "DELETE FROM orbita.practice_sessions WHERE stamp < ?",
+  Date.now() - 300000,
+);
+const practices = new Map(
+  (await all("SELECT uid,payload FROM orbita.practice_sessions")).map(
+    ({ uid, payload }) => [uid, JSON.parse(payload)],
+  ),
+);
+async function checkpoint(id) {
+  const room = practices.get(id);
+  if (!room) return run("DELETE FROM orbita.practice_sessions WHERE uid=?", id);
+  await run(
+    "INSERT INTO orbita.practice_sessions(uid,payload,stamp) VALUES(?,?,?) ON CONFLICT(uid) DO UPDATE SET payload=excluded.payload, stamp=excluded.stamp",
+    id,
+    JSON.stringify(room),
+    Date.now(),
+  );
+}
 const roomOf = (id) => practices.get(id) ?? lobby.current(id);
 const topics = [
   "Орбита",
@@ -571,7 +592,7 @@ io.use(async (c, next) => {
     next(Error("DATABASE"));
   }
 });
-const offline = new Map();
+const offline = new Map([...practices.keys()].map((id) => [id, Date.now()]));
 const exitRoom = lobby.exit;
 async function publicMessage(topic, messageId) {
   check(Number.isSafeInteger(messageId) && messageId > 0);
@@ -755,7 +776,10 @@ async function command(c, b) {
     case "logout":
       await run("DELETE FROM orbita.sessions WHERE token=?", c.data.token);
       for (const x of clients())
-        if (x.data.token === c.data.token) x.disconnect();
+        if (x.data.token === c.data.token) {
+          x.emit("session.end");
+          x.disconnect();
+        }
       return;
     case "profile":
       return saveOwner(id, b);
@@ -1110,7 +1134,9 @@ function alivePair(r, a, b) {
 }
 io.on("connection", (c) => {
   startPresence(c.data.uid);
-  c.data.topic = 0;
+  const topic = c.handshake.auth?.topic;
+  c.data.topic =
+    Number.isInteger(topic) && topic >= 0 && topic < topics.length ? topic : 0;
   offline.delete(c.data.uid);
   let window = 0,
     count = 0;
@@ -1121,7 +1147,33 @@ io.on("connection", (c) => {
         count = 0;
       }
       check(++count <= 30, "Слишком много действий");
-      const result = await serial(() => transaction(() => command(c, b)));
+      const result = await serial(async () => {
+        const uid = c.data.uid;
+        if (b.type !== "practice" && !practices.has(uid))
+          return transaction(() => command(c, b));
+        const previous = structuredClone(practices.get(uid));
+        try {
+          return await transaction(async () => {
+            const result = await command(c, b);
+            if (
+              [
+                "practice",
+                "play",
+                "leave",
+                "roomChat",
+                "roomAction",
+                "review",
+              ].includes(b.type)
+            )
+              await checkpoint(uid);
+            return result;
+          });
+        } catch (e) {
+          if (previous) practices.set(uid, previous);
+          else practices.delete(uid);
+          throw e;
+        }
+      });
       if (b.type === "olderAudit") {
         if (typeof ack === "function") ack({ ok: true, rows: result });
         return;
@@ -1214,10 +1266,17 @@ async function tick() {
     prior = day();
     broadcast();
   }
-  for (const c of clients()) if (c.data.expires <= now) c.disconnect();
+  for (const c of clients())
+    if (c.data.expires <= now) {
+      c.emit("session.end");
+      c.disconnect();
+    }
   for (const [id, r] of practices) {
     if (!present.has(id)) {
-      if (now - (offline.get(id) ?? now) > 60000) practices.delete(id);
+      if (now - (offline.get(id) ?? now) > 60000) {
+        await run("DELETE FROM orbita.practice_sessions WHERE uid=?", id);
+        practices.delete(id);
+      }
       continue;
     }
     if (r.phase === "end" && now >= r.until) {
@@ -1226,8 +1285,9 @@ async function tick() {
       else if (r.kind === "arrows" && r.selected[id])
         practices.set(id, practiceGame("arrows", id, r.humanGender, now));
       else practices.delete(id);
-      broadcast();
-    } else if (tickPractice(r, now)) broadcast();
+    } else if (!tickPractice(r, now)) continue;
+    await checkpoint(id);
+    broadcast();
   }
   const due = [...rooms.values()].filter((r) => {
     let changed =

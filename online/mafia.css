@@ -169,8 +169,7 @@
 .mf-seat i,
 .mf-seat b,
 .mf-seat small,
-.mf-seat u,
-.mf-seat em {
+.mf-seat u {
   position: absolute;
   border: 1px solid #ae7745;
   background: #170e14;
@@ -201,17 +200,11 @@
   bottom: 10px;
   font-size: 9px;
 }
-.mf-seat em,
 .mf-seat u {
   right: -3px;
   top: -4px;
   padding: 2px;
   text-decoration: none;
-}
-.mf-seat em {
-  top: 42%;
-  width: 13px;
-  height: 13px;
 }
 .mf .mf-seat.self {
   box-shadow:
@@ -226,11 +219,6 @@
   box-shadow:
     0 0 0 2px #f6b769,
     0 0 14px #ff9c37;
-}
-.mf .mf-seat.chosen {
-  box-shadow:
-    0 0 0 3px #acffda,
-    0 0 24px #56ffc8;
 }
 .mf-seat.dim {
   opacity: 0.48;
@@ -440,4 +428,12 @@
   .mf-actions small {
     font-size: 10px;
   }
+}
+
+.mf-options {
+  display: grid;
+  gap: 4px;
+}
+.mf-dialog textarea {
+  width: 100%;
 }

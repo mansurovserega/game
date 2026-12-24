@@ -323,19 +323,20 @@ try {
   await wait(() => a.s.room.roomChat.some((m) => m.body === postClub.body));
   assert.equal(
     (
-      await a
-        .timeout(3000)
-        .emitWithAck("command", {
-          type: "roomChat",
-          ...postClub,
-          channel: "team",
-        })
+      await a.timeout(3000).emitWithAck("command", {
+        type: "roomChat",
+        ...postClub,
+        channel: "team",
+      })
     ).error,
     "Сейчас этот канал недоступен",
   );
   await act(a, "play", { nonce: a.s.room.nonce, value: "start" });
   await wait(() => a.s.room?.phase === "count");
   assert.equal(Object.keys(a.s.room.roles).length, 0);
+  await act(users[9], "practice", { kind: "mafia" });
+  await wait(() => users[9].s.room?.bots);
+  const practiceId = users[9].s.room.id;
   await stop();
   const logs = Array.from(
     { length: 110 },
@@ -435,6 +436,11 @@ try {
     }
   }
   await start();
+  const training = await connect(tokens[9]);
+  assert.equal(training.s.room.id, practiceId);
+  assert.ok(training.s.room.bots);
+  await act(training, "leave");
+  training.disconnect();
   const restored = await connect(tokens[0]);
   assert.equal(restored.s.me.balance, 975);
   assert.equal(restored.s.room.kind, "mafia");
@@ -1304,9 +1310,18 @@ try {
         await splash.waitForTimeout(750);
         await splash.screenshot({ path: ".test-mafia.png" });
         await table.locator(".mf-seat").nth(1).click();
-        await table.getByText("Подозреваю", { exact: true }).click();
+        await table.getByText("Тренировочный бот", { exact: true }).waitFor();
+        const menu = table.locator(".mf-options");
+        assert.equal(
+          await menu
+            .getByText(/Пожаловаться|Наказать|Доверяю|Подозреваю/)
+            .count(),
+          0,
+        );
+        await menu.getByText("Профиль", { exact: true }).click();
+        await menu.getByLabel("Увеличить аватар").waitFor();
         await table.getByLabel("Закрыть", { exact: true }).click();
-        await table.locator(".mf-seat em").waitFor();
+        assert.equal(await table.locator(".mf-seat em").count(), 0);
         await table.locator(".mf-deal").waitFor();
         await splash.waitForTimeout(1700);
         await splash.screenshot({ path: ".test-deal.png" });
@@ -1716,6 +1731,16 @@ try {
     await chat.locator("main .row").click();
     await chat.getByText("Написать", { exact: true }).click();
     await checkFlat(chat, ".private-chat .talk");
+    async function reconnectWithDraft(field) {
+      await field.fill("Черновик");
+      await chat.context().setOffline(true);
+      await chat.getByText("Соединение потеряно", { exact: true }).waitFor();
+      await chat.context().setOffline(false);
+      await chat.getByText("Восстановить соединение", { exact: true }).click();
+      await chat.locator(".net-retry").waitFor({ state: "detached" });
+      assert.equal(await field.inputValue(), "Черновик");
+    }
+    await reconnectWithDraft(chat.locator(".private-chat input"));
     for (let n = 0; n < 6; n++) {
       const body = "Тест " + n + "а".repeat(280);
       await chat.locator(".talk input").fill(body);
@@ -1866,6 +1891,7 @@ try {
     await Promise.all(
       pages.map((p) => p.locator('.bt-room[data-phase="spin"]').waitFor()),
     );
+    await reconnectWithDraft(chat.getByLabel("Сообщение в комнату"));
     await chat.getByLabel("Сообщение в комнату").fill("Привет за столом");
     await chat.getByLabel("Отправить в комнату").click();
     await pages[1]

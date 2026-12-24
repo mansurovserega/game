@@ -899,3 +899,12 @@ nav.oc-nav button.play-tab:has(.queue-spinner)::after {
     filter: drop-shadow(0 0 10px #ff94dc99);
   }
 }
+
+dialog.net-retry {
+ margin:auto; width:min(360px,90vw); padding:24px 18px; text-align:center;
+ background:linear-gradient(155deg,#301d48,#161023);color:#faf6ff;border:1px solid #8156aa;border-radius:22px;
+}
+.net-retry::backdrop{background:#080512cc}
+.net-retry h2{font-size:20px;margin:0}
+.net-retry p{color:#d2c3e6;font-size:14px;margin:12px 0 20px}
+.net-retry button{width:100%;margin:0;padding:12px 4px;font-size:15px;color:white;background:linear-gradient(160deg,#9855f0,#6523bd);border-radius:14px}

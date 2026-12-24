@@ -15,6 +15,7 @@ import {
   Play,
   Trophy,
 } from "lucide-react";
+import { AvatarGallery } from "./AvatarGallery";
 import { Tools } from "./Lobby";
 import {
   durations,
@@ -81,6 +82,11 @@ type Props = {
   visit: (id: number) => void;
   gift: (id: number) => void;
   chat: ReactNode;
+  punishment?: (
+    target: number,
+    back: () => void,
+    close: () => void,
+  ) => ReactNode;
   saved: { id: number; sender: number; body: string }[];
 };
 const titles: Record<string, string> = {
@@ -99,8 +105,7 @@ const titles: Record<string, string> = {
   word: "Последнее слово",
   verdict: "Вердикт города",
 };
-const marks = ["Доверяю", "Сомневаюсь", "Подозреваю"];
-const colors = ["#65efae", "#ffcb4f", "#f46567"];
+
 const isMob = (role: string) => evil(role as Role);
 function awards(r: Party) {
   const entries: [string, number][] = [];
@@ -157,6 +162,7 @@ export function MafiaTable({
   visit,
   gift,
   chat,
+  punishment,
   saved,
 }: Props) {
   const r = room as Party,
@@ -166,14 +172,10 @@ export function MafiaTable({
     dead = r.dead.includes(id),
     end = p === "end",
     night = ["attack", "don", "check", "heal"].includes(p);
-  const dialog = useRef<HTMLDialogElement>(null),
-    timer = useRef<number>(0),
-    held = useRef(false);
+  const dialog = useRef<HTMLDialogElement>(null);
   const [tab, setTab] = useState(""),
     [person, choose] = useState(0),
-    [notes, note] = useDossier<Record<number, number>>(r, id, "notes", {}),
     [thanks, thank] = useDossier<number[]>(r, id, "thanks", []),
-    [pick, set] = useState<number>(),
     [replay, seek] = useState(-1);
   const [panel, show] = useState("");
   const open = (name: string, x = 0) => {
@@ -182,13 +184,8 @@ export function MafiaTable({
     dialog.current?.showModal();
   };
   useEffect(() => {
-    set(undefined);
-    window.clearTimeout(timer.current);
-  }, [r.nonce]);
-  useEffect(() => {
     seek(-1);
     dialog.current?.close();
-    return () => window.clearTimeout(timer.current);
   }, [r.round]);
   useEffect(() => {
     if (replay < 0) return;
@@ -286,10 +283,7 @@ export function MafiaTable({
         : r.channel
           ? "Чат комнаты"
           : "Тишина";
-  const entry = (x: number) => {
-    if (eligible(x)) set(x);
-    else open("file", x);
-  };
+  const entry = (x: number) => open("actions", x);
   const menu = (
     <button aria-label="Меню комнаты" onClick={() => open("menu")}>
       <EllipsisVertical size={19} />
@@ -368,33 +362,16 @@ export function MafiaTable({
                   "mf-seat",
                   out ? "out" : "",
                   eligible(x) ? "available" : "",
-                  x === pick ? "chosen" : "",
+
                   x === id ? "self" : "",
                   focus && focus !== x ? "dim" : "",
                   focus === x ? "spot" : "",
                 ].join(" ")}
-                onPointerDown={() => {
-                  held.current = false;
-                  window.clearTimeout(timer.current);
-                  timer.current = window.setTimeout(() => {
-                    held.current = true;
-                    open("file", x);
-                  }, 500);
-                }}
-                onPointerUp={() => clearTimeout(timer.current)}
-                onPointerLeave={() => clearTimeout(timer.current)}
-                onPointerCancel={() => clearTimeout(timer.current)}
-                onClick={() => {
-                  if (!held.current) entry(x);
-                  held.current = false;
-                }}
+                onClick={() => entry(x)}
               >
                 {face(u, 64)}
                 <i>{i + 1}</i>
                 <b style={{ color: u.color }}>{u.name}</b>
-                {notes[x] != null && (
-                  <em style={{ background: colors[notes[x]] }} />
-                )}
                 {vote != null && (
                   <u>→{vote === -1 ? "–" : r.players.indexOf(vote) + 1}</u>
                 )}
@@ -460,13 +437,11 @@ export function MafiaTable({
           <button onClick={() => play("start")}>Начать игру</button>
         ) : action || guessing ? (
           <>
-            <button
-              disabled={!pick || !eligible(pick)}
-              onClick={() => pick && play(pick, guessing ? "guess" : undefined)}
-            >
-              {guessing ? "Подозреваю" : pick ? "Выбрать" : "Нажмите на аватар"}
-              {pick ? " · " + name(pick) : guessing ? " · выберите игрока" : ""}
-            </button>
+            <small>
+              {guessing
+                ? "Выберите предполагаемого мафиози"
+                : "Нажмите на игрока для выбора"}
+            </small>
             {voting && <button onClick={() => play(-1)}>Пропустить</button>}
           </>
         ) : (
@@ -477,7 +452,7 @@ export function MafiaTable({
                 ? "Ожидаем остальных"
                 : p === "wait"
                   ? "Для старта нужно 6, 8, 10 или 12 игроков"
-                  : "Удерживайте аватар для досье"}
+                  : "Нажмите на игрока для действий"}
           </small>
         )}
       </div>
@@ -505,7 +480,7 @@ export function MafiaTable({
               {!r.bots && <Tools {...{ data, cmd, now, tab, setTab }} />}
               <h3>Игроки</h3>
               {r.players.map((x) => (
-                <button key={x} onClick={() => open("file", x)}>
+                <button key={x} onClick={() => entry(x)}>
                   {name(x)}
                 </button>
               ))}
@@ -515,12 +490,8 @@ export function MafiaTable({
             <>
               <h3>Личное досье</h3>
               {r.players.map((x) => (
-                <button
-                  key={x}
-                  style={{ color: colors[notes[x]] }}
-                  onClick={() => open("file", x)}
-                >
-                  {name(x)} {marks[notes[x]]}
+                <button key={x} onClick={() => open("file", x)}>
+                  {name(x)}
                 </button>
               ))}
               <h4>Сохранённые сообщения</h4>
@@ -533,6 +504,103 @@ export function MafiaTable({
                 : "Нажмите на сообщение и выберите «В досье»."}
             </>
           )}
+
+          {panel === "actions" && !!person && (
+            <div className="mf-options">
+              <h3>{name(person)}</h3>
+              {eligible(person) && (action || guessing) && (
+                <button
+                  onClick={() => {
+                    dialog.current?.close();
+                    play(person, guessing ? "guess" : undefined);
+                  }}
+                >
+                  {guessing
+                    ? "Проверить догадку"
+                    : voting
+                      ? "Голосовать"
+                      : p === "heal"
+                        ? "Лечить"
+                        : p === "attack"
+                          ? "Атаковать"
+                          : "Проверить"}
+                </button>
+              )}
+              {person > 0 ? (
+                <>
+                  <button
+                    onClick={() => {
+                      dialog.current?.close();
+                      visit(person);
+                    }}
+                  >
+                    Профиль
+                  </button>
+                  {person !== id && (
+                    <>
+                      <button onClick={() => show("report")}>
+                        Пожаловаться
+                      </button>
+                      {punishment && (
+                        <button onClick={() => show("mute")}>Наказать</button>
+                      )}
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <button onClick={() => show("bot")}>Профиль</button>
+                  <small>Тренировочный бот</small>
+                </>
+              )}
+            </div>
+          )}
+          {panel === "bot" && users[person] && (
+            <div className="mf-options">
+              <AvatarGallery fallback={face(users[person], 512)}>
+                {face(users[person], 116)}
+              </AvatarGallery>
+              <h3>{name(person)} · Бот</h3>
+              <button onClick={() => show("actions")}>Назад</button>
+            </div>
+          )}
+          {panel === "mute" &&
+            punishment?.(
+              person,
+              () => show("actions"),
+              () => dialog.current?.close(),
+            )}
+          {panel === "report" && (
+            <div className="mf-options">
+              <h3>Пожаловаться · {name(person)}</h3>
+              {[
+                "Флуд",
+                "Неадекватное поведение",
+                "Реклама",
+                "Интим",
+                "Нарушение в профиле",
+              ].map((reason) => (
+                <button
+                  key={reason}
+                  onClick={async () => {
+                    if (
+                      await cmd("social", {
+                        action: "report",
+                        to: person,
+                        reason,
+                        comment: "Мафия №" + r.meta.number,
+                      })
+                    )
+                      show("sent");
+                  }}
+                >
+                  {reason}
+                </button>
+              ))}
+              <button onClick={() => show("actions")}>Назад</button>
+            </div>
+          )}
+          {panel === "sent" && <p role="status">Жалоба отправлена</p>}
           {panel === "file" && person && (
             <>
               <h3>{name(person)}</h3>
@@ -565,24 +633,6 @@ export function MafiaTable({
                   </button>
                 </>
               )}
-              <h4>Моя отметка</h4>
-              {marks.map((s, i) => (
-                <button
-                  key={s}
-                  aria-pressed={notes[person] === i}
-                  style={{ color: colors[i] }}
-                  onClick={() =>
-                    note((old) => {
-                      const n = { ...old };
-                      if (n[person] === i) delete n[person];
-                      else n[person] = i;
-                      return n;
-                    })
-                  }
-                >
-                  {s}
-                </button>
-              ))}
               <h4>Голосования</h4>
               {voted(person).map((e, i) => (
                 <p key={i}>

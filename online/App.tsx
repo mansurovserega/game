@@ -994,9 +994,20 @@ function Table({
     const action: Cmd = (_, payload) =>
       cmd("roomAction", { ...payload, room: r.id, channel: r.channel });
     const admin = data.admin;
+    const moderation =
+      admin?.permissions.includes("mute") &&
+      (admin.level >= 2 || admin.scope === -1)
+        ? { admin, topic, name: title, cmd: action }
+        : undefined;
+    const punishment =
+      mafia && moderation && !r.bots
+        ? (target: number, back: () => void, close: () => void) => (
+            <ChatMute {...{ moderation, target, back, close }} />
+          )
+        : undefined;
     return (
       <TableView
-        {...{ data, cmd, now, users, face, visit, gift, saved }}
+        {...{ data, cmd, now, users, face, visit, gift, saved, punishment }}
         room={r}
         chat={
           <Chat
@@ -1047,17 +1058,7 @@ function Table({
                 ? (messageId) => action("admin", { action: "hide", messageId })
                 : undefined
             }
-            moderation={
-              admin?.permissions.includes("mute") &&
-              (admin.level >= 2 || admin.scope === -1)
-                ? {
-                    admin,
-                    topic,
-                    name: title,
-                    cmd: action,
-                  }
-                : undefined
-            }
+            moderation={moderation}
           />
         }
       />
@@ -1883,12 +1884,51 @@ function World({
     </>
   );
 }
+function ConnectionLost({
+  retry,
+  busy,
+  failed,
+}: {
+  retry: () => void;
+  busy: boolean;
+  failed: boolean;
+}) {
+  const modal = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const node = modal.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
+  return (
+    <dialog
+      className="net-retry"
+      aria-labelledby="lost-title"
+      ref={modal}
+      onCancel={(e) => e.preventDefault()}
+    >
+      <h2 id="lost-title">Соединение потеряно</h2>
+      <p role="status">
+        {busy
+          ? "Подключаемся…"
+          : failed
+            ? "Не удалось подключиться. Попробуйте ещё раз."
+            : "Проверьте интернет и подключитесь снова."}
+      </p>
+      <button disabled={busy} onClick={retry}>
+        Восстановить соединение
+      </button>
+    </dialog>
+  );
+}
 function App({ startup }: { startup: Startup }) {
   const [token, T] = useState(startup.token),
     [data, D] = useState<State | null>(null),
     [error, E] = useState(""),
     [live, L] = useState(false);
   const socket = useRef<Socket | null>(null);
+  const [retrying, retryState] = useState(false),
+    [failed, failRetry] = useState(false);
+  const retry = useRef(() => {});
   const prepared = useRef(false);
   useEffect(() => {
     if (prepared.current || (token && !data)) return;
@@ -1903,8 +1943,38 @@ function App({ startup }: { startup: Startup }) {
   }
   useEffect(() => {
     if (!token) return;
-    const c = io({ auth: { token } });
+    let topic = 0,
+      received = false,
+      timeout = 0;
+    const c = io({
+      auth: (done) => done({ token, topic }),
+      reconnection: false,
+      timeout: 12000,
+    });
+    function lost() {
+      window.clearTimeout(timeout);
+      L(false);
+      retryState(false);
+    }
+    function offline() {
+      if (!received) return;
+      c.disconnect();
+      lost();
+    }
+    window.addEventListener("offline", offline);
+    retry.current = () => {
+      if (c.connected) return;
+      failRetry(false);
+      retryState(true);
+      window.clearTimeout(timeout);
+      timeout = window.setTimeout(() => {
+        offline();
+        failRetry(true);
+      }, 15000);
+      c.connect();
+    };
     socket.current = c;
+    c.on("session.end", clear);
     c.on("connect", () => startup.progress(35));
     c.on("admin.role.updated", (role) => {
       if (!role) D((old) => (old ? { ...old, admin: null } : old));
@@ -1934,22 +2004,33 @@ function App({ startup }: { startup: Startup }) {
         if (!Array.isArray(s.present) || !Number.isFinite(s.now))
           return startup.fail();
       }
+      received = true;
+      topic = s.topic;
+      window.clearTimeout(timeout);
+      retryState(false);
+      failRetry(false);
+
       D(s);
       L(true);
     });
-    c.on("disconnect", (reason) => {
-      L(false);
-      if (reason === "io server disconnect") clear();
+    c.on("disconnect", () => {
+      lost();
+      E("");
     });
     c.on("connect_error", (e) => {
+      lost();
       if (e.message === "SESSION") clear();
-      else if (!prepared.current) {
+      else if (!received) {
         c.disconnect();
         startup.fail();
-      }
+      } else failRetry(true);
     });
     return () => {
+      window.removeEventListener("offline", offline);
+      window.clearTimeout(timeout);
+      c.removeAllListeners();
       c.disconnect();
+      socket.current = null;
     };
   }, [token]);
   useEffect(() => {
@@ -1971,7 +2052,7 @@ function App({ startup }: { startup: Startup }) {
       if (ack?.ok && receive) receive(ack.rows);
       return !!ack?.ok;
     } catch {
-      E("Связь прервалась. Проверьте состояние после подключения.");
+      if (socket.current?.connected && live) socket.current.disconnect();
       return false;
     }
   };
@@ -1998,10 +2079,14 @@ function App({ startup }: { startup: Startup }) {
       ) : (
         <div className="gate">Подключение к серверу…</div>
       )}
-      {(error || (token && !live)) && (
-        <div className="net-alert">
-          {error || "Восстанавливаем соединение…"}
-        </div>
+      {token && data && !live ? (
+        <ConnectionLost
+          retry={() => retry.current()}
+          busy={retrying}
+          failed={failed}
+        />
+      ) : (
+        error && <div className="net-alert">{error}</div>
       )}
     </>
   );
