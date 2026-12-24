@@ -1573,7 +1573,9 @@ function World({
       ) : page === 0 ? (
         <div className="oc-home">
           {desktop && <h1>Привет, {u.name}! ✨</h1>}
-          {data.admin && <Banner admin={data.admin} open={() => go(14)} />}
+          {!desktop && data.admin && (
+            <Banner admin={data.admin} open={() => go(14)} />
+          )}
           <DailyReward
             key={d}
             {...{ claimed, d, cmd, i, rewards, now }}
@@ -1625,13 +1627,15 @@ function World({
               <ChevronRight />
             </button>
           </div>
-          <button className="oc-card oc-rules" onClick={() => go(7)}>
-            <Shield />
-            <span>
-              Правила Орбиты<small>Общение и игры</small>
-            </span>
-            <ChevronRight />
-          </button>
+          {!desktop && (
+            <button className="oc-card oc-rules" onClick={() => go(7)}>
+              <Shield />
+              <span>
+                Правила Орбиты<small>Общение и игры</small>
+              </span>
+              <ChevronRight />
+            </button>
+          )}
           <div className="oc-card oc-stats">
             <b>
               <ChartColumn />

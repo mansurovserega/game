@@ -15,7 +15,7 @@
   --hot: linear-gradient(172deg, #b223ff, #6908c6 80%);
   --gap: clamp(9px, 1vw, 22px);
   --side: clamp(285px, 26vw, 480px);
-  --nav: clamp(185px, 15.6vw, 260px);
+  --nav: 68px;
   --head: clamp(60px, 4.6vw, 86px);
   display: grid;
   width: 100%;
@@ -42,9 +42,6 @@
 }
 .pc.messenger:not(.split) {
   grid-template-columns: var(--nav) clamp(245px, 24vw, 440px) minmax(0, 1fr);
-}
-.pc.slim {
-  --nav: 68px;
 }
 .pc h1,
 .pc h2,
@@ -166,29 +163,12 @@
   border-radius: 50%;
   flex: none;
 }
-.pc-search {
-  position: relative;
-  flex: 1;
-  margin-right: 2vw;
-  min-width: 90px;
-}
-.pc-search > svg {
-  position: absolute;
-  left: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-}
 .pc input:not([type="checkbox"], [type="range"], [type="radio"]),
 .pc select {
   border: var(--edge);
   background: #22113e;
   color: white;
   min-width: 0;
-}
-.pc-search input {
-  padding: 0.65em 15px 0.65em 48px;
-  border-radius: 40px;
-  width: 100%;
 }
 .pc input::placeholder {
   color: #d0b9e5;
@@ -203,11 +183,6 @@
   overflow: auto;
   min-width: 290px;
   max-width: 440px;
-}
-.pc .pc-top .pc-search .pc-popup {
-  left: 0;
-  right: 0;
-  max-width: none;
 }
 .pc-popup > button,
 .pc-box > button:not([style]) {
@@ -244,17 +219,63 @@
 .pc-quick button:first-of-type {
   margin-top: 0.6em;
 }
-.pc.slim .pc-nav,
-.pc.full .pc-nav {
-  padding: 10px 7px;
+
+#root .pc .pc-top button.pc-brand {
+  margin-right: auto;
 }
-.pc.slim .pc-nav button,
-.pc.slim .pc-nav button[aria-current] {
-  justify-content: center;
+.pc .pc-top .pc-options {
+  padding-left: 0;
 }
-.pc.slim .pc-nav span,
-.pc.slim .pc-quick {
+.pc .pc-nav {
+  position: relative;
+  z-index: 10;
+  width: var(--nav);
+  min-width: 0;
+  padding: 10px 6px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  transition:
+    width 0.2s ease,
+    box-shadow 0.2s ease;
+  background-color: #10091d;
+}
+.pc .pc-nav:is(:hover, :has(:focus-visible)) {
+  width: max(224px, 12em);
+  box-shadow: 16px 0 36px #05011180;
+}
+.pc .pc-nav > button,
+.pc .pc-nav > button[aria-current] {
+  justify-content: flex-start;
+  padding-inline: calc((var(--nav) - 37px) / 2) 0;
+  white-space: nowrap;
+  gap: 14px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.pc .pc-nav > button span,
+.pc-quick {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.pc .pc-nav:is(:hover, :has(:focus-visible)) :is(button span, .pc-quick) {
+  opacity: 1;
+}
+.pc .pc-nav:not(:hover, :has(:focus-visible)) .pc-quick {
   display: none;
+}
+.pc-quick {
+  white-space: nowrap;
+  padding-inline: 8px;
+}
+.pc .pc-quick button {
+  padding-left: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pc .pc-nav,
+  .pc .pc-nav button span,
+  .pc-quick {
+    transition: none;
+  }
 }
 .pc-center,
 .pc-side {
@@ -1090,20 +1111,6 @@
   .pc {
     --nav: 64px;
   }
-  .pc .pc-nav {
-    padding: 10px 7px;
-  }
-  .pc .pc-nav span,
-  .pc .pc-quick {
-    display: none;
-  }
-  .pc .pc-nav button,
-  .pc .pc-nav button[aria-current] {
-    justify-content: center;
-  }
-  .pc .pc-account b {
-    display: none;
-  }
   .pc .pc-top {
     gap: 0;
   }
@@ -1304,9 +1311,6 @@
   .pc .pc-top .wallet {
     padding-inline: 0.2em;
   }
-  .pc .pc-account svg {
-    display: none;
-  }
   .pc .pc-hall-title button {
     font-size: 12px;
   }
@@ -1316,9 +1320,7 @@
   .pc .pc-tabs button {
     gap: 3px;
   }
-  .pc .pc-search {
-    margin: 0;
-  }
+
   .pc .pc-games button {
     height: 110px;
   }
@@ -1457,15 +1459,11 @@
   .pc .visitor-actions button {
     font-size: 11px;
   }
-  .pc .pc-top .pc-account b {
-    display: none;
-  }
 }
 
 /* Compact desktop layout for the embedded VK window. */
 @media (max-width: 959px) {
-  .pc,
-  .pc.slim {
+  .pc {
     --nav: 54px;
     --side: clamp(208px, 26vw, 248px);
     --gap: 8px;
@@ -1485,14 +1483,6 @@
   .pc .pc-top .avatar {
     width: 34px;
     height: 34px;
-  }
-  .pc .pc-search input {
-    font-size: 12px;
-    padding-left: 38px;
-  }
-  .pc .pc-search svg {
-    left: 10px;
-    width: 18px;
   }
   .pc .pc-box,
   .pc .pc-channels {

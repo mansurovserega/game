@@ -5,7 +5,6 @@ import {
   type ReactNode,
 } from "react";
 import {
-  Menu,
   Mail,
   Bell,
   LogOut,
@@ -13,7 +12,6 @@ import {
   BookOpen,
   ShieldCheck,
   ChevronDown,
-  Search,
   Maximize,
   Minimize,
   X,
@@ -98,9 +96,7 @@ export function Desktop(p: Props) {
     lobby = page === 1 && !room,
     kind = p.hall || "bottle";
   const [menu, toggle] = useState(""),
-    [search, find] = useState(""),
     [filter, filterChat] = useState(""),
-    [compact, collapse] = useState(false),
     [full, expand] = useState(false),
     [ignored, ignore] = useState<string[]>([]),
     [focus, quiet] = useState(false),
@@ -114,16 +110,8 @@ export function Desktop(p: Props) {
     chat = page === 13,
     dm = page === 9 || page === 6;
   const selected = d.profile?.id === preview ? d.profile : null;
-  const matches = (s: string) =>
-    s.toLowerCase().includes(
-      search
-        .trim()
-        .toLowerCase()
-        .replace(/^(id|№)\s*/, ""),
-    );
   function clear() {
     toggle("");
-    find("");
   }
   function channel(i: number) {
     clear();
@@ -251,7 +239,6 @@ export function Desktop(p: Props) {
     <div
       className={
         "pc " +
-        (compact || playing || chat || dm || page === 14 ? "slim " : "") +
         (full && playing ? "full " : "") +
         (active ? "split " : "") +
         (chat || dm ? "messenger " : "") +
@@ -263,9 +250,6 @@ export function Desktop(p: Props) {
       }}
     >
       <div className="pc-top" onClick={(e) => e.stopPropagation()}>
-        <button title="Свернуть меню" onClick={() => collapse(!compact)}>
-          <Menu />
-        </button>
         <button
           className="pc-brand"
           onClick={() => {
@@ -276,57 +260,6 @@ export function Desktop(p: Props) {
           <img src={planet} />
           ОРБИТА
         </button>
-        <div className="pc-search">
-          <Search />
-          <input
-            placeholder="Найти человека, чат или комнату"
-            value={search}
-            onKeyDown={(e) => {
-              if (e.key === "Enter")
-                e.currentTarget.parentElement
-                  ?.querySelector<HTMLButtonElement>(".pc-popup button")
-                  ?.click();
-            }}
-            onFocus={() => toggle("find")}
-            onChange={(e) => {
-              find(e.target.value);
-              toggle("find");
-            }}
-          />
-          {menu === "find" && search.trim() && (
-            <div className="pc-popup">
-              <b>Результаты поиска</b>
-              {topics.map(
-                (t, i) =>
-                  matches(t) && (
-                    <button key={t} onClick={() => channel(i)}>
-                      {orbs[i]} Чат «{t}»
-                    </button>
-                  ),
-              )}
-              {d.rooms
-                .filter(
-                  (x) =>
-                    x.kind !== "arrows" &&
-                    matches(x.title + " " + String(x.number).padStart(4, "0")),
-                )
-                .slice(0, 8)
-                .map((x) => (
-                  <button key={x.id} onClick={() => showRoom(x)}>
-                    {p.games[x.kind]} №{x.number} · {x.title}
-                  </button>
-                ))}
-              {Object.values(users)
-                .filter(
-                  (x) =>
-                    matches(x.name) ||
-                    String(x.id) === search.trim().replace(/^id\s*/i, ""),
-                )
-                .slice(0, 20)
-                .map((x) => personRow(x))}
-            </div>
-          )}
-        </div>
         {p.wallet}
         <button
           title="Личные сообщения"
@@ -344,10 +277,21 @@ export function Desktop(p: Props) {
         </button>
         <button
           className="pc-account"
-          onClick={() => toggle(menu === "user" ? "" : "user")}
+          title="Мой профиль"
+          onClick={() => {
+            clear();
+            go(3);
+          }}
         >
           {face(u, 40)}
           <b>{u.name}</b>
+        </button>
+        <button
+          className="pc-options"
+          title="Меню аккаунта"
+          aria-expanded={menu === "user"}
+          onClick={() => toggle(menu === "user" ? "" : "user")}
+        >
           <ChevronDown />
         </button>
         {menu === "mail" && (
@@ -397,23 +341,23 @@ export function Desktop(p: Props) {
         )}
       </div>
       <div className="pc-nav">
-        {p.nav.map(([n, label, Icon]) => (
-          <button
-            key={n}
-            title={label}
-            aria-current={
-              page === n || (n === 3 && page === 8) ? "page" : undefined
-            }
-            onClick={() => {
-              clear();
-              n === 1 && queue ? game("arrows") : go(n);
-            }}
-          >
-            <Icon />
-            <span>{n === 1 && queue ? "Отменить поиск" : label}</span>
-            {n === 13 && p.badge(p.unseen)}
-          </button>
-        ))}
+        {p.nav
+          .filter(([n]) => n !== 2 && n !== 3)
+          .map(([n, label, Icon]) => (
+            <button
+              key={n}
+              title={label}
+              aria-current={page === n ? "page" : undefined}
+              onClick={() => {
+                clear();
+                n === 1 && queue ? game("arrows") : go(n);
+              }}
+            >
+              <Icon />
+              <span>{n === 1 && queue ? "Отменить поиск" : label}</span>
+              {n === 13 && p.badge(p.unseen)}
+            </button>
+          ))}
         {d.admin && (
           <button
             title="Административная панель"
@@ -456,6 +400,7 @@ export function Desktop(p: Props) {
             }}
           >
             <Maximize />
+            <span>На весь экран</span>
           </button>
         )}
         <button title="Правила" onClick={() => go(7)}>
@@ -656,7 +601,7 @@ export function Desktop(p: Props) {
                   Все друзья
                 </button>
               </div>
-              {invitation && (
+              {page !== 0 && invitation && (
                 <div className="pc-box">
                   <h2>Приглашение</h2>
                   <h3>
@@ -677,7 +622,7 @@ export function Desktop(p: Props) {
                   </button>
                 </div>
               )}
-              {!invitation && (
+              {page !== 0 && !invitation && (
                 <div className="pc-box">
                   <h2>Чаты</h2>
                   {topics.map((t, i) => (
