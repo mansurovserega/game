@@ -1997,6 +1997,19 @@ try {
     await pages[(current.indexOf(1) + 1) % pages.length]
       .locator(".bt-spin.ready")
       .waitFor({ timeout: 5000 });
+    // Resize the same active session. The table must stay mounted on the same server room.
+    await chat.setViewportSize({ width: 1280, height: 720 });
+    await chat.locator(".pc.playing .bt-room").waitFor();
+    await chat.locator(".pc-tools button").nth(1).click();
+    await chat.locator(".pc-details button").first().click();
+    await chat.locator(".pc-overlay .visitor").waitFor();
+    await chat.locator(".pc-overlay-back").click();
+    await chat.locator('.pc-nav button[title="Главная"]').click();
+    await chat.locator(".pc-return").click();
+    await chat.locator(".pc.playing .bt-room").waitFor();
+    await chat.setViewportSize({ width: 390, height: 844 });
+    await chat.locator("#root > main .bt-room").waitFor();
+    assert.equal(await chat.locator(".pc").count(), 0);
     assert.deepEqual(errors, []);
     console.log(
       "Four independent Edge windows: chat and a full bottle turn OK",

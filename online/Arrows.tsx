@@ -300,7 +300,16 @@ export function Arrows({
     );
     const mutual = board.selected[x]?.some((y) => incoming.includes(y));
     return (
-      <div key={x} className="ax-seat">
+      <div
+        key={x}
+        className="ax-seat"
+        {...(!select && document.documentElement.dataset.layout === "desktop"
+          ? {
+              onMouseEnter: () => highlight(x),
+              onMouseLeave: () => highlight(null),
+            }
+          : {})}
+      >
         <button
           className={
             "ax-person" +
@@ -437,6 +446,15 @@ export function Arrows({
           </small>
           <div className="ax-row">{left.map(card)}</div>
           <div className="ax-mid">
+            {select &&
+              document.documentElement.dataset.layout === "desktop" && (
+                <>
+                  <strong className="pc-clock">
+                    00:{String(seconds).padStart(2, "0")}
+                  </strong>
+                  <b>Готовы {r.ready.length} из 10</b>
+                </>
+              )}
             {select ? (
               chosen.length > 0 && (
                 <>

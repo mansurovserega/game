@@ -35,6 +35,7 @@ import "../style.css";
 import "../mobile.css";
 import "./online.css";
 import "./bottle.css";
+import { Desktop, useDesktop } from "./Desktop";
 import planet from "../orbit.svg";
 import box from "@lobehub/fluent-emoji-3d/assets/1f381.webp";
 import cup from "@lobehub/fluent-emoji-3d/assets/1f3c6.webp";
@@ -525,6 +526,8 @@ function chatMuteTimer(data: State, now: number, topic = data.topic) {
   return "До конца мута " + (days ? days + " дн. " : "") + time;
 }
 function Chat({
+  roomTools,
+  preview,
   inRoom = false,
   roomLabel,
   bookmark,
@@ -540,6 +543,8 @@ function Chat({
   visit,
   enabled = true,
 }: {
+  roomTools?: React.ReactNode;
+  preview?: (x: number) => void;
   inRoom?: boolean;
   roomLabel?: string;
   bookmark?: (m: Message) => void;
@@ -616,6 +621,7 @@ function Chat({
   }, [items, reply, inRoom]);
   return (
     <section className={inRoom ? "bt-chat" : "talk"}>
+      {roomTools}
       <div ref={ref} role={inRoom ? "log" : undefined}>
         {!items.length &&
           (inRoom ? (
@@ -663,6 +669,16 @@ function Chat({
           );
           return (
             <div key={m.id}>
+              {document.documentElement.dataset.layout === "desktop" &&
+                users[m.sender] && (
+                  <button
+                    className="pc-avatar"
+                    aria-label={users[m.sender].name}
+                    onClick={() => (preview ?? visit)?.(m.sender)}
+                  >
+                    {face(users[m.sender], 44)}
+                  </button>
+                )}
               <button
                 type="button"
                 className="chat-line"
@@ -977,6 +993,7 @@ function Table({
         },
       }
     : data.users;
+  const [tool, setTool] = useState("Чат");
   const [saved, save] = useDossier<Message[]>(r, data.me.id, "messages", []);
   if (r.kind === "arrows")
     return (
@@ -1012,6 +1029,86 @@ function Table({
         chat={
           <Chat
             inRoom
+            roomTools={
+              document.documentElement.dataset.layout === "desktop" && (
+                <>
+                  <div className="pc-tools" data-tool={tool}>
+                    {(mafia
+                      ? ["Чат", "Досье", "Моя роль"]
+                      : ["Чат", "Игроки", "Подарки"]
+                    ).map((t) => (
+                      <button
+                        key={t}
+                        aria-current={t === tool ? "page" : undefined}
+                        onClick={() => setTool(t)}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                  {tool !== "Чат" && (
+                    <div className="pc-details">
+                      {tool === "Моя роль" ? (
+                        <h3>
+                          {r.watching
+                            ? "Наблюдатель"
+                            : r.roles[id] || "Ожидайте раздачи"}
+                        </h3>
+                      ) : tool === "Досье" ? (
+                        <>
+                          <h3>Сохранённые сообщения</h3>
+                          {saved.length ? (
+                            saved.map((m) => (
+                              <p key={m.id}>
+                                {users[m.sender]?.name} · {m.body}
+                              </p>
+                            ))
+                          ) : (
+                            <p>Сохраните сообщение из чата в досье.</p>
+                          )}
+                          <button
+                            onClick={() =>
+                              document
+                                .querySelector<HTMLButtonElement>(
+                                  '.mf-bar [aria-label="Личное досье"]',
+                                )
+                                ?.click()
+                            }
+                          >
+                            История голосований
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <h3>
+                            {tool === "Подарки" ? "Кому подарить" : "За столом"}
+                          </h3>
+                          {r.players
+                            .filter(
+                              (x) => tool === "Игроки" || (x !== id && x > 0),
+                            )
+                            .map((x) => (
+                              <button
+                                disabled={x < 0}
+                                key={x}
+                                onClick={() =>
+                                  tool === "Игроки" ? visit(x) : gift(x)
+                                }
+                              >
+                                {face(users[x], 36)}
+                                {users[x].name}
+                              </button>
+                            ))}
+                          {tool === "Подарки" &&
+                            r.bots &&
+                            "Ботам нельзя отправить подарок"}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </>
+              )
+            }
             key={r.channel ?? "bottle"}
             roomLabel={
               mafia
@@ -1179,6 +1276,11 @@ function World({
   live: boolean;
   logout: () => void;
 }) {
+  const desktop = useDesktop();
+  const [preview, peek] = useState(0),
+    [roomQuery, queryRoom] = useState(""),
+    [settings, edit] = useState(false),
+    [mini, openMini] = useState(0);
   const [hall, setHall] = useState<"bottle" | "mafia" | null>(null);
   const [page, P] = useState(0),
     [who, W] = useState(0),
@@ -1253,6 +1355,9 @@ function World({
     };
   }, [bottleOpen]);
   const go = (p: number) => {
+    edit(false);
+    peek(0);
+    queryRoom("");
     P(p);
     document.querySelector("#root > main")?.scrollTo(0, 0);
   };
@@ -1269,8 +1374,15 @@ function World({
     incoming = (x: number) =>
       friends.some((f) => f.sender === x && f.recipient === id);
   const others = Object.values(users).filter((x) => x.id !== id);
-  const visiting = page === 8 ? who : page === 3 ? id : 0,
-    isChat = page === 13;
+  const visiting =
+      page === 8
+        ? who
+        : page === 3
+          ? id
+          : desktop && (page === 13 || page === 1)
+            ? preview
+            : 0,
+    isChat = page === 13 || (desktop && page === 1 && !room);
   useEffect(() => {
     if (live) cmd("location", { visiting, chat: isChat });
   }, [live, visiting, isChat]);
@@ -1299,7 +1411,7 @@ function World({
         (m.recipient === id && m.sender === x),
     );
   const dialogs =
-    page === 6
+    page === 6 || desktop
       ? others
           .filter((x) => dm(x.id).length)
           .sort((a, b) => dm(b.id).at(-1)!.stamp - dm(a.id).at(-1)!.stamp)
@@ -1362,12 +1474,571 @@ function World({
     [3, "Профиль", UserRound],
   ] as const;
 
+  const publicChat = (
+    <div className="chat-screen public-chat">
+      <ChannelBar
+        data={data}
+        cmd={cmd}
+        open={(x) => {
+          W(x);
+          go(x === id ? 3 : 8);
+        }}
+      />
+      <Chat
+        preview={desktop && page === 13 ? peek : undefined}
+        gift={(x) => {
+          W(x);
+          go(10);
+        }}
+        key={data.topic}
+        muteTimer={chatMuteTimer(data, now)}
+        me={id}
+        moderation={
+          data.admin?.permissions.includes("mute") &&
+          (data.admin.level >= 2 ||
+            data.admin.scope === -1 ||
+            data.admin.scope === data.topic)
+            ? {
+                admin: data.admin,
+                topic: data.topic,
+                name: data.topics[data.topic],
+                cmd,
+              }
+            : undefined
+        }
+        hide={
+          data.admin?.permissions.includes("hide") &&
+          (data.admin.level >= 3 || data.admin.scope === data.topic)
+            ? (messageId) =>
+                cmd("admin", {
+                  action: "hide",
+                  messageId,
+                  topic: data.topic,
+                })
+            : undefined
+        }
+        report={(messageId, reason) =>
+          cmd("report", { messageId, reason, topic: data.topic })
+        }
+        visit={(sender) => {
+          W(sender);
+          go(sender === id ? 3 : 8);
+        }}
+        users={users}
+        items={
+          data.topic ? (data.feed ?? []) : messages.filter((m) => !m.recipient)
+        }
+        send={(body, replyId, mentionId) =>
+          cmd("message", { body, replyId, mentionId, topic: data.topic })
+        }
+      />
+    </div>
+  );
   const wallet = (
     <button className="wallet" onClick={() => go(4)}>
       <img src={coin} alt="" />
       {me.balance} OC
     </button>
   );
+  const content = (
+    <main key={page} className={desktop ? "pc-main" : undefined}>
+      {!desktop &&
+        room &&
+        page !== 14 &&
+        page !== 3 &&
+        page !== 8 &&
+        page !== 9 &&
+        page !== 13 &&
+        page !== 1 &&
+        page !== 0 &&
+        (page !== 6 || dialogs.length > 0) && (
+          <button className="primary" onClick={() => go(1)}>
+            Вернуться · {games[room.kind]}
+          </button>
+        )}
+      {page === 14 ? (
+        data.admin && (
+          <Panel
+            face={face}
+            key={data.admin.level + "-" + data.admin.scope}
+            data={data}
+            cmd={cmd}
+            open={(x) => {
+              W(x);
+              go(x === id ? 3 : 8);
+            }}
+            back={() => go(0)}
+          />
+        )
+      ) : page === 0 ? (
+        <div className="oc-home">
+          {desktop && <h1>Привет, {u.name}! ✨</h1>}
+          {data.admin && <Banner admin={data.admin} open={() => go(14)} />}
+          <DailyReward
+            key={d}
+            {...{ claimed, d, cmd, i, rewards, now }}
+            streak={me.streak}
+          />
+          {!!me.tutorial && (
+            <section className="welcome">
+              <small>Знакомство с Орбитой · {step + 1}/3</small>
+              <h3>{guide[step][0]}</h3>
+              <p>
+                {desktop
+                  ? guide[step][1].replace("внизу", "слева")
+                  : guide[step][1]}
+              </p>
+              <button
+                className="primary"
+                onClick={() =>
+                  step === 2 ? cmd("learned") : nextStep(step + 1)
+                }
+              >
+                {step === 2 ? "Понятно" : "Далее"}
+              </button>
+              {step < 2 && (
+                <button onClick={() => cmd("learned")}>Пропустить</button>
+              )}
+            </section>
+          )}
+          <Restrictions data={data} cmd={cmd} />
+          <div className="oc-card oc-news">
+            <button className="oc-copy" onClick={() => go(13)}>
+              <span className="oc-label">Закрытый тест</span>
+              <strong>Играем вместе</strong>
+              <small>
+                Заходите в чат «Орбита» и собирайте компанию для игры.
+              </small>
+              <img src={planet} />
+              {desktop && <b className="pc-cta">Открыть чат</b>}
+            </button>
+          </div>
+          <div className="oc-pair">
+            <button className="oc-card" onClick={() => go(11)}>
+              <img src={box} />
+              <span>Миссии</span>
+              <ChevronRight />
+            </button>
+            <button className="oc-card" onClick={() => go(12)}>
+              <img src={cup} />
+              <span>Топ</span>
+              <ChevronRight />
+            </button>
+          </div>
+          <button className="oc-card oc-rules" onClick={() => go(7)}>
+            <Shield />
+            <span>
+              Правила Орбиты<small>Общение и игры</small>
+            </span>
+            <ChevronRight />
+          </button>
+          <div className="oc-card oc-stats">
+            <b>
+              <ChartColumn />
+              Орбита в цифрах
+            </b>
+            <div>
+              {[Radio, Users, UserPlus].map((Icon, n) => (
+                <span key={n}>
+                  <Icon />
+                  {
+                    [
+                      data.onlineCount ?? present.length,
+                      others.length + 1,
+                      Object.values(users).filter((x) => day(x.created) === d)
+                        .length,
+                    ][n]
+                  }
+                  <small>
+                    {["Онлайн", "Пользователей", "Новых сегодня"][n]}
+                  </small>
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : page === 1 ? (
+        room ? (
+          <Table
+            visit={(x) => {
+              if (desktop) {
+                peek(x);
+                return;
+              }
+              W(x);
+              go(x === id ? 3 : 8);
+            }}
+            gift={(x) => {
+              W(x);
+              go(10);
+            }}
+            key={room.id}
+            room={room}
+            data={data}
+            cmd={cmd}
+            now={now}
+          />
+        ) : hall || desktop ? (
+          <Lobby
+            key={(hall ?? "bottle") + roomQuery}
+            desktop={desktop}
+            initialQuery={roomQuery}
+            kind={hall ?? "bottle"}
+            data={data}
+            now={now}
+            cmd={cmd}
+            eclipse={async () => {
+              if (await cmd("topic", { topic: 8 })) go(13);
+            }}
+            back={() => setHall(null)}
+          />
+        ) : (
+          <>
+            <h2>Игры онлайн</h2>
+            <div className="cards">
+              {(Object.keys(games) as Kind[]).map((k, j) => (
+                <button
+                  key={k}
+                  disabled={!!queue && k !== "arrows"}
+                  className={k === "arrows" && queue ? "queue-card" : undefined}
+                  aria-label={k === "arrows" && queue ? searchLabel : undefined}
+                  onClick={() =>
+                    k === "arrows"
+                      ? queue
+                        ? cancelSearch()
+                        : cmd("join", { kind: k })
+                      : setHall(k)
+                  }
+                >
+                  <img src={[bottle, cupid, masks][j]} alt="" />
+                  <b>{games[k]}</b>
+                  {k === "arrows" && queue ? (
+                    <small>Поиск · {queue.players.length}/10</small>
+                  ) : (
+                    <small>
+                      В ожидании ·{" "}
+                      {data.waiting
+                        .filter((x) => x.kind === k)
+                        .reduce((a, x) => a + x.count, 0)}
+                    </small>
+                  )}
+                </button>
+              ))}
+            </div>
+            {queue?.previous && (
+              <button
+                className="queue-review"
+                onClick={() =>
+                  cmd("reviewArrows", { room: queue.id, review: true })
+                }
+              >
+                Результаты прошлого раунда <ChevronRight size={16} />
+              </button>
+            )}
+            <section className="practice-games">
+              <h2>Игра с ботами</h2>
+              <small>Вы и 9 ботов · Без ожидания других игроков</small>
+              {(Object.keys(games) as Kind[]).map((kind, i) => (
+                <button
+                  disabled={!!queue}
+                  key={kind}
+                  onClick={() => cmd("practice", { kind })}
+                >
+                  <img src={[bottle, cupid, masks][i]} alt="" />
+                  <b>{games[kind]} с ботами</b>
+                  <ChevronRight size={18} />
+                </button>
+              ))}
+            </section>
+          </>
+        )
+      ) : page === 13 ? (
+        publicChat
+      ) : page === 2 ? (
+        confirmed.length ? (
+          <section className="flat-list">
+            <h2>Друзья</h2>
+            <input
+              placeholder="Найти друга по имени или ID"
+              value={q}
+              onChange={(e) => Q(e.target.value)}
+            />
+            {matches.length ? (
+              matches.map((x) => row(x))
+            ) : (
+              <p>Среди друзей совпадений нет.</p>
+            )}
+          </section>
+        ) : (
+          <div className="list-empty">Нет друзей</div>
+        )
+      ) : page === 3 ? (
+        <Visitor
+          key={String(settings)}
+          initialSettings={settings}
+          data={data}
+          who={id}
+          go={go}
+          cmd={cmd}
+          face={face}
+          logout={logout}
+          open={(x) => {
+            W(x);
+            go(8);
+          }}
+        />
+      ) : page === 4 ? (
+        <section className="flat-list">
+          <h2>Баланс · {me.balance} OC</h2>
+          {ledger.map((l, j) => (
+            <p key={j}>
+              {l.label} · {l.amount} OC<small>{stamp(l.stamp)}</small>
+            </p>
+          ))}
+        </section>
+      ) : page === 5 ? (
+        <section className="flat-list">
+          <h2>Уведомления</h2>
+          {data.offers?.map((o) => (
+            <button
+              className="row"
+              key={o.proposer}
+              onClick={() => {
+                W(o.proposer);
+                go(8);
+              }}
+            >
+              {users[o.proposer].name} · {o.proposal} · Открыть профиль
+            </button>
+          ))}
+          {requests.length > 0 && (
+            <>
+              <h3>Добавили вас</h3>
+              {requests.map((x) => row(x))}
+            </>
+          )}
+          {alerts.map((a) => (
+            <button
+              className="row notice-line"
+              key={a.id}
+              onClick={() => cmd("seen", { id: a.id })}
+            >
+              {a.seen ? "" : "● "}
+              {a.body}
+              <small>{stamp(a.stamp)}</small>
+            </button>
+          ))}
+          {alerts.length ? (
+            <button onClick={() => cmd("seen", { id: 0 })}>
+              Прочитать все
+            </button>
+          ) : (
+            !data.offers?.length &&
+            !requests.length && <p>Уведомлений пока нет</p>
+          )}
+        </section>
+      ) : page === 6 ? (
+        dialogs.length ? (
+          <section className="flat-list">
+            <h2>Личные сообщения</h2>
+            {dialogs.map((x) => row(x, true))}
+          </section>
+        ) : (
+          <div className="list-empty">Нет сообщений</div>
+        )
+      ) : page === 7 ? (
+        <section>
+          <h2>Правила Орбиты</h2>
+          <p>
+            Только для приглашённых участников старше 18 лет. Не публикуйте
+            персональные данные, не отправляйте спам, уважайте отказ и не
+            передавайте секретные роли вне игры.
+          </p>
+          <p>
+            OC — тестовая валюта без денежной стоимости. Переписка сохраняется
+            на сервере теста. Для жалоб обратитесь к владельцу сервера.
+          </p>
+        </section>
+      ) : page === 8 ? (
+        <Visitor
+          key={who}
+          data={data}
+          who={who}
+          go={go}
+          cmd={cmd}
+          face={face}
+          open={(x) => {
+            W(x);
+            go(x === id ? 3 : 8);
+          }}
+        />
+      ) : page === 9 ? (
+        <div className="chat-screen private-chat">
+          <div className="conversation-heading">
+            <button
+              aria-label="К списку диалогов"
+              className="conversation-back"
+              onClick={() => go(6)}
+            >
+              <ArrowLeft size={16} />
+            </button>
+            <button
+              className="conversation-name"
+              style={{ color: other.color }}
+              onClick={() => go(8)}
+            >
+              {other.name}
+            </button>
+          </div>
+          <Chat
+            key={who}
+            users={users}
+            items={dm(who)}
+            send={(body) => cmd("message", { to: who, body })}
+          />
+        </div>
+      ) : page === 10 ? (
+        <section className="flat-list">
+          <h2>Подарок · {other.name}</h2>
+          <p>Доступно {me.balance} OC</p>
+          {gifts.map((x, j) => (
+            <button
+              disabled={prices[j] > me.balance}
+              key={x}
+              onClick={async () => {
+                if (
+                  confirm("Отправить " + x + " за " + prices[j] + " OC?") &&
+                  (await cmd("gift", {
+                    item: j,
+                    to: who,
+                    key: crypto.randomUUID(),
+                  }))
+                )
+                  go(9);
+              }}
+            >
+              {x} · {prices[j]} OC
+            </button>
+          ))}
+        </section>
+      ) : page === 11 ? (
+        <section>
+          <h2>Ежедневная миссия</h2>
+          <p>
+            Зайдите в Орбиту и заберите ежедневный бонус. Серия обновляется в
+            полночь по Москве.
+          </p>
+          <button disabled={claimed} onClick={() => cmd("claim")}>
+            {claimed ? "Выполнено" : "Забрать " + rewards[i] + " OC"}
+          </button>
+        </section>
+      ) : (
+        <section className="flat-list">
+          <h2>Топ · Друзья</h2>
+          {data.top.length ? (
+            data.top.map((x) => (
+              <p key={x.id}>
+                <b style={{ color: users[x.id].color }}>{users[x.id].name}</b> ·{" "}
+                {x.total}
+              </p>
+            ))
+          ) : (
+            <p>Пока нет взаимных друзей</p>
+          )}
+        </section>
+      )}
+    </main>
+  );
+  if (desktop)
+    return (
+      <>
+        <MuteNotice data={data} cmd={cmd} />
+        <Desktop
+          {...{
+            page,
+            go,
+            data,
+            cmd,
+            nav,
+            games,
+            queue,
+            room,
+            now,
+            logout,
+            unseen,
+            confirmed,
+            dialogs,
+            wallet,
+            face,
+            badge,
+            preview,
+            peek,
+            hall,
+            publicChat,
+            mini,
+            openMini,
+          }}
+          settings={() => {
+            go(3);
+            edit(true);
+          }}
+          selectHall={(kind, q = "") => {
+            go(1);
+            setHall(kind);
+            queryRoom(q);
+          }}
+          person={(x, n) => {
+            W(x);
+            go(n ?? (x === id ? 3 : 8));
+          }}
+          direct={
+            mini ? (
+              <Chat
+                key={mini}
+                users={users}
+                items={dm(mini)}
+                visit={(x) => {
+                  W(x);
+                  go(x === id ? 3 : 8);
+                }}
+                send={(body) => cmd("message", { to: mini, body })}
+              />
+            ) : null
+          }
+        >
+          {content}
+          {page === 1 && preview > 0 && users[preview] && (
+            <div
+              className="pc-overlay"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) peek(0);
+              }}
+            >
+              <div>
+                <button className="pc-overlay-back" onClick={() => peek(0)}>
+                  <ArrowLeft /> Вернуться
+                </button>
+                <Visitor
+                  key={preview}
+                  data={data}
+                  who={preview}
+                  go={(n) => {
+                    W(preview);
+                    peek(0);
+                    if (n === 9) openMini(preview);
+                    else go(n);
+                  }}
+                  open={peek}
+                  face={face}
+                  cmd={cmd}
+                  logout={logout}
+                />
+              </div>
+            </div>
+          )}
+        </Desktop>
+      </>
+    );
   return (
     <>
       <header className="oc-head">
@@ -1428,459 +2099,7 @@ function World({
         </nav>
       )}
       <MuteNotice data={data} cmd={cmd} />
-      <main key={page}>
-        {room &&
-          page !== 14 &&
-          page !== 3 &&
-          page !== 8 &&
-          page !== 9 &&
-          page !== 13 &&
-          page !== 1 &&
-          page !== 0 &&
-          (page !== 6 || dialogs.length > 0) && (
-            <button className="primary" onClick={() => go(1)}>
-              Вернуться · {games[room.kind]}
-            </button>
-          )}
-        {page === 14 ? (
-          data.admin && (
-            <Panel
-              face={face}
-              key={data.admin.level + "-" + data.admin.scope}
-              data={data}
-              cmd={cmd}
-              open={(x) => {
-                W(x);
-                go(x === id ? 3 : 8);
-              }}
-              back={() => go(0)}
-            />
-          )
-        ) : page === 0 ? (
-          <div className="oc-home">
-            {data.admin && <Banner admin={data.admin} open={() => go(14)} />}
-            <DailyReward
-              key={d}
-              {...{ claimed, d, cmd, i, rewards, now }}
-              streak={me.streak}
-            />
-            {!!me.tutorial && (
-              <section className="welcome">
-                <small>Знакомство с Орбитой · {step + 1}/3</small>
-                <h3>{guide[step][0]}</h3>
-                <p>{guide[step][1]}</p>
-                <button
-                  className="primary"
-                  onClick={() =>
-                    step === 2 ? cmd("learned") : nextStep(step + 1)
-                  }
-                >
-                  {step === 2 ? "Понятно" : "Далее"}
-                </button>
-                {step < 2 && (
-                  <button onClick={() => cmd("learned")}>Пропустить</button>
-                )}
-              </section>
-            )}
-            <Restrictions data={data} cmd={cmd} />
-            <div className="oc-card oc-news">
-              <button className="oc-copy" onClick={() => go(13)}>
-                <span className="oc-label">Закрытый тест</span>
-                <strong>Играем вместе</strong>
-                <small>
-                  Заходите в чат «Орбита» и собирайте компанию для игры.
-                </small>
-                <img src={planet} />
-              </button>
-            </div>
-            <div className="oc-pair">
-              <button className="oc-card" onClick={() => go(11)}>
-                <img src={box} />
-                <span>Миссии</span>
-                <ChevronRight />
-              </button>
-              <button className="oc-card" onClick={() => go(12)}>
-                <img src={cup} />
-                <span>Топ</span>
-                <ChevronRight />
-              </button>
-            </div>
-            <button className="oc-card oc-rules" onClick={() => go(7)}>
-              <Shield />
-              <span>
-                Правила Орбиты<small>Общение и игры</small>
-              </span>
-              <ChevronRight />
-            </button>
-            <div className="oc-card oc-stats">
-              <b>
-                <ChartColumn />
-                Орбита в цифрах
-              </b>
-              <div>
-                {[Radio, Users, UserPlus].map((Icon, n) => (
-                  <span key={n}>
-                    <Icon />
-                    {
-                      [
-                        data.onlineCount ?? present.length,
-                        others.length + 1,
-                        Object.values(users).filter((x) => day(x.created) === d)
-                          .length,
-                      ][n]
-                    }
-                    <small>
-                      {["Онлайн", "Пользователей", "Новых сегодня"][n]}
-                    </small>
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
-        ) : page === 1 ? (
-          room ? (
-            <Table
-              visit={(x) => {
-                W(x);
-                go(x === id ? 3 : 8);
-              }}
-              gift={(x) => {
-                W(x);
-                go(10);
-              }}
-              key={room.id}
-              room={room}
-              data={data}
-              cmd={cmd}
-              now={now}
-            />
-          ) : hall ? (
-            <Lobby
-              kind={hall}
-              data={data}
-              now={now}
-              cmd={cmd}
-              eclipse={async () => {
-                if (await cmd("topic", { topic: 8 })) go(13);
-              }}
-              back={() => setHall(null)}
-            />
-          ) : (
-            <>
-              <h2>Игры онлайн</h2>
-              <div className="cards">
-                {(Object.keys(games) as Kind[]).map((k, j) => (
-                  <button
-                    key={k}
-                    disabled={!!queue && k !== "arrows"}
-                    className={
-                      k === "arrows" && queue ? "queue-card" : undefined
-                    }
-                    aria-label={
-                      k === "arrows" && queue ? searchLabel : undefined
-                    }
-                    onClick={() =>
-                      k === "arrows"
-                        ? queue
-                          ? cancelSearch()
-                          : cmd("join", { kind: k })
-                        : setHall(k)
-                    }
-                  >
-                    <img src={[bottle, cupid, masks][j]} alt="" />
-                    <b>{games[k]}</b>
-                    {k === "arrows" && queue ? (
-                      <small>Поиск · {queue.players.length}/10</small>
-                    ) : (
-                      <small>
-                        В ожидании ·{" "}
-                        {data.waiting
-                          .filter((x) => x.kind === k)
-                          .reduce((a, x) => a + x.count, 0)}
-                      </small>
-                    )}
-                  </button>
-                ))}
-              </div>
-              {queue?.previous && (
-                <button
-                  className="queue-review"
-                  onClick={() =>
-                    cmd("reviewArrows", { room: queue.id, review: true })
-                  }
-                >
-                  Результаты прошлого раунда <ChevronRight size={16} />
-                </button>
-              )}
-              <section className="practice-games">
-                <h2>Игра с ботами</h2>
-                <small>Вы и 9 ботов · Без ожидания других игроков</small>
-                {(Object.keys(games) as Kind[]).map((kind, i) => (
-                  <button
-                    disabled={!!queue}
-                    key={kind}
-                    onClick={() => cmd("practice", { kind })}
-                  >
-                    <img src={[bottle, cupid, masks][i]} alt="" />
-                    <b>{games[kind]} с ботами</b>
-                    <ChevronRight size={18} />
-                  </button>
-                ))}
-              </section>
-            </>
-          )
-        ) : page === 13 ? (
-          <div className="chat-screen public-chat">
-            <ChannelBar
-              data={data}
-              cmd={cmd}
-              open={(x) => {
-                W(x);
-                go(x === id ? 3 : 8);
-              }}
-            />
-            <Chat
-              gift={(x) => {
-                W(x);
-                go(10);
-              }}
-              key={data.topic}
-              muteTimer={chatMuteTimer(data, now)}
-              me={id}
-              moderation={
-                data.admin?.permissions.includes("mute") &&
-                (data.admin.level >= 2 ||
-                  data.admin.scope === -1 ||
-                  data.admin.scope === data.topic)
-                  ? {
-                      admin: data.admin,
-                      topic: data.topic,
-                      name: data.topics[data.topic],
-                      cmd,
-                    }
-                  : undefined
-              }
-              hide={
-                data.admin?.permissions.includes("hide") &&
-                (data.admin.level >= 3 || data.admin.scope === data.topic)
-                  ? (messageId) =>
-                      cmd("admin", {
-                        action: "hide",
-                        messageId,
-                        topic: data.topic,
-                      })
-                  : undefined
-              }
-              report={(messageId, reason) =>
-                cmd("report", { messageId, reason, topic: data.topic })
-              }
-              visit={(sender) => {
-                W(sender);
-                go(sender === id ? 3 : 8);
-              }}
-              users={users}
-              items={
-                data.topic
-                  ? (data.feed ?? [])
-                  : messages.filter((m) => !m.recipient)
-              }
-              send={(body, replyId, mentionId) =>
-                cmd("message", { body, replyId, mentionId, topic: data.topic })
-              }
-            />
-          </div>
-        ) : page === 2 ? (
-          confirmed.length ? (
-            <section className="flat-list">
-              <h2>Друзья</h2>
-              <input
-                placeholder="Найти друга по имени или ID"
-                value={q}
-                onChange={(e) => Q(e.target.value)}
-              />
-              {matches.length ? (
-                matches.map((x) => row(x))
-              ) : (
-                <p>Среди друзей совпадений нет.</p>
-              )}
-            </section>
-          ) : (
-            <div className="list-empty">Нет друзей</div>
-          )
-        ) : page === 3 ? (
-          <Visitor
-            data={data}
-            who={id}
-            go={go}
-            cmd={cmd}
-            face={face}
-            logout={logout}
-            open={(x) => {
-              W(x);
-              go(8);
-            }}
-          />
-        ) : page === 4 ? (
-          <section className="flat-list">
-            <h2>Баланс · {me.balance} OC</h2>
-            {ledger.map((l, j) => (
-              <p key={j}>
-                {l.label} · {l.amount} OC<small>{stamp(l.stamp)}</small>
-              </p>
-            ))}
-          </section>
-        ) : page === 5 ? (
-          <section className="flat-list">
-            <h2>Уведомления</h2>
-            {data.offers?.map((o) => (
-              <button
-                className="row"
-                key={o.proposer}
-                onClick={() => {
-                  W(o.proposer);
-                  go(8);
-                }}
-              >
-                {users[o.proposer].name} · {o.proposal} · Открыть профиль
-              </button>
-            ))}
-            {requests.length > 0 && (
-              <>
-                <h3>Добавили вас</h3>
-                {requests.map((x) => row(x))}
-              </>
-            )}
-            {alerts.map((a) => (
-              <button
-                className="row notice-line"
-                key={a.id}
-                onClick={() => cmd("seen", { id: a.id })}
-              >
-                {a.seen ? "" : "● "}
-                {a.body}
-                <small>{stamp(a.stamp)}</small>
-              </button>
-            ))}
-            {alerts.length ? (
-              <button onClick={() => cmd("seen", { id: 0 })}>
-                Прочитать все
-              </button>
-            ) : (
-              !data.offers?.length &&
-              !requests.length && <p>Уведомлений пока нет</p>
-            )}
-          </section>
-        ) : page === 6 ? (
-          dialogs.length ? (
-            <section className="flat-list">
-              <h2>Личные сообщения</h2>
-              {dialogs.map((x) => row(x, true))}
-            </section>
-          ) : (
-            <div className="list-empty">Нет сообщений</div>
-          )
-        ) : page === 7 ? (
-          <section>
-            <h2>Правила Орбиты</h2>
-            <p>
-              Только для приглашённых участников старше 18 лет. Не публикуйте
-              персональные данные, не отправляйте спам, уважайте отказ и не
-              передавайте секретные роли вне игры.
-            </p>
-            <p>
-              OC — тестовая валюта без денежной стоимости. Переписка сохраняется
-              на сервере теста. Для жалоб обратитесь к владельцу сервера.
-            </p>
-          </section>
-        ) : page === 8 ? (
-          <Visitor
-            key={who}
-            data={data}
-            who={who}
-            go={go}
-            cmd={cmd}
-            face={face}
-            open={(x) => {
-              W(x);
-              go(x === id ? 3 : 8);
-            }}
-          />
-        ) : page === 9 ? (
-          <div className="chat-screen private-chat">
-            <div className="conversation-heading">
-              <button
-                aria-label="К списку диалогов"
-                className="conversation-back"
-                onClick={() => go(6)}
-              >
-                <ArrowLeft size={16} />
-              </button>
-              <button
-                className="conversation-name"
-                style={{ color: other.color }}
-                onClick={() => go(8)}
-              >
-                {other.name}
-              </button>
-            </div>
-            <Chat
-              key={who}
-              users={users}
-              items={dm(who)}
-              send={(body) => cmd("message", { to: who, body })}
-            />
-          </div>
-        ) : page === 10 ? (
-          <section className="flat-list">
-            <h2>Подарок · {other.name}</h2>
-            <p>Доступно {me.balance} OC</p>
-            {gifts.map((x, j) => (
-              <button
-                disabled={prices[j] > me.balance}
-                key={x}
-                onClick={async () => {
-                  if (
-                    confirm("Отправить " + x + " за " + prices[j] + " OC?") &&
-                    (await cmd("gift", {
-                      item: j,
-                      to: who,
-                      key: crypto.randomUUID(),
-                    }))
-                  )
-                    go(9);
-                }}
-              >
-                {x} · {prices[j]} OC
-              </button>
-            ))}
-          </section>
-        ) : page === 11 ? (
-          <section>
-            <h2>Ежедневная миссия</h2>
-            <p>
-              Зайдите в Орбиту и заберите ежедневный бонус. Серия обновляется в
-              полночь по Москве.
-            </p>
-            <button disabled={claimed} onClick={() => cmd("claim")}>
-              {claimed ? "Выполнено" : "Забрать " + rewards[i] + " OC"}
-            </button>
-          </section>
-        ) : (
-          <section className="flat-list">
-            <h2>Топ · Друзья</h2>
-            {data.top.length ? (
-              data.top.map((x) => (
-                <p key={x.id}>
-                  <b style={{ color: users[x.id].color }}>{users[x.id].name}</b>{" "}
-                  · {x.total}
-                </p>
-              ))
-            ) : (
-              <p>Пока нет взаимных друзей</p>
-            )}
-          </section>
-        )}
-      </main>
+      {content}
     </>
   );
 }

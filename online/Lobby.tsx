@@ -203,21 +203,29 @@ function Rental({
   );
 }
 export function Lobby({
+  desktop = false,
+  initialQuery = "",
   eclipse,
   kind,
   back,
 
   ...props
-}: Props & { kind: Game; back: () => void; eclipse: () => void }) {
+}: Props & {
+  desktop?: boolean;
+  initialQuery?: string;
+  kind: Game;
+  back: () => void;
+  eclipse: () => void;
+}) {
   const { data, cmd, now } = props,
     bottle = kind === "bottle";
-  const [tab, T] = useState("main"),
-    [q, Q] = useState(""),
+  const [tab, T] = useState(desktop ? "rooms" : "main"),
+    [q, Q] = useState(initialQuery),
     [type, F] = useState("all"),
     [status, U] = useState("all"),
     [pw, P] = useState<Record<string, string>>({});
   const show = (v: string) => {
-    T(v);
+    T(desktop && v === "main" ? "rooms" : v);
     Q("");
     document.querySelector("#root > main")?.scrollTo(0, 0);
   };
@@ -331,7 +339,20 @@ export function Lobby({
         <Rental kind={kind} {...props} done={() => show("main")} />
       ) : (
         <>
-          <h2>{bottle ? "Игровые столы" : "Комнаты"}</h2>
+          {desktop ? (
+            <div className="pc-hall-title">
+              <h2>{bottle ? "Столы Бутылочки" : "Комнаты Мафии"}</h2>
+              <button className="primary" onClick={() => cmd("join", { kind })}>
+                Быстрая игра
+              </button>
+              <button onClick={() => show("rent")}>＋ Создать</button>
+              {!bottle && (
+                <button onClick={() => show("rules")}>Правила</button>
+              )}
+            </div>
+          ) : (
+            <h2>{bottle ? "Игровые столы" : "Комнаты"}</h2>
+          )}
           <input
             placeholder="Название или номер"
             value={q}

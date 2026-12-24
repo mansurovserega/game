@@ -26,6 +26,7 @@ export type VisitorData = Personal & {
   relation?: Relation;
 };
 export type Props = {
+  initialSettings?: boolean;
   logout?: () => void;
   data: State;
   who: number;
@@ -64,8 +65,18 @@ const plural = (n: number, forms: string[]) =>
         ? 1
         : 2
   ];
-export function Visitor({ data, who, go, open, cmd, face, logout }: Props) {
-  const [section, S] = useState(0);
+export function Visitor({
+  initialSettings = false,
+  data,
+  who,
+  go,
+  open,
+  cmd,
+  face,
+  logout,
+}: Props) {
+  const [section, S] = useState(initialSettings ? 2 : 0);
+  const desktop = document.documentElement.dataset.layout === "desktop";
   const u = data.users[who],
     me = data.me.id,
     p = data.profile,
@@ -138,6 +149,43 @@ export function Visitor({ data, who, go, open, cmd, face, logout }: Props) {
       fallback={face(data.users[id], n)}
       size={n}
     />
+  );
+  const relationships = (
+    <>
+      {" "}
+      {desktop && u.bio && (
+        <div className="pc-about">
+          <strong>О себе</strong> · {u.bio}
+        </div>
+      )}
+      {p.partners.map((x) => {
+        const partner = data.users[x.id],
+          days = Math.max(1, Math.floor((data.now - x.started) / 86400000) + 1);
+        return (
+          partner && (
+            <button key={x.id} className="partner" onClick={() => open(x.id)}>
+              {avatar(x.id, 42)}
+              <span style={{ color: partner.color || "#e3e2f2" }}>
+                {partner.name}
+                <small>
+                  {x.status} · {plural(days, ["день", "дня", "дней"])}
+                </small>
+              </span>
+            </button>
+          )
+        );
+      })}
+    </>
+  );
+  const social = desktop ? (
+    u.bio || p.partners.length ? (
+      <div className="pc-relations">
+        {p.partners.length > 0 && <h3>Отношения</h3>}
+        {relationships}
+      </div>
+    ) : null
+  ) : (
+    relationships
   );
   return (
     <div className="visitor">
@@ -217,24 +265,33 @@ export function Visitor({ data, who, go, open, cmd, face, logout }: Props) {
           </button>
         </div>
       )}
-      {p.partners.map((x) => {
-        const partner = data.users[x.id],
-          days = Math.max(1, Math.floor((data.now - x.started) / 86400000) + 1);
-        return (
-          partner && (
-            <button key={x.id} className="partner" onClick={() => open(x.id)}>
-              {avatar(x.id, 42)}
-              <span style={{ color: partner.color || "#e3e2f2" }}>
-                {partner.name}
-                <small>
-                  {x.status} · {plural(days, ["день", "дня", "дней"])}
-                </small>
-              </span>
+      {desktop && mine && (
+        <div className="visitor-actions">
+          {ownerSections.map((label, i) => (
+            <button key={i} onClick={() => S(i + 1)}>
+              {label}
             </button>
-          )
-        );
-      })}
+          ))}
+        </div>
+      )}
+      {desktop && photos.length > 0 && (
+        <div className="pc-photos">
+          {photos.map((photo, i) => (
+            <AvatarGallery
+              key={photo.pic}
+              sources={[...photos.slice(i), ...photos.slice(0, i)].map(
+                (x) => "/api/photo/" + x.pic,
+              )}
+              fallback={avatar(who, 720)}
+            >
+              <img src={"/api/photo/" + photo.pic} alt={u.name} />
+            </AvatarGallery>
+          ))}
+        </div>
+      )}
+      {social}{" "}
       <div className="visitor-grid">
+        {desktop && <h2>Статистика</h2>}
         {labels.map((label, i) => (
           <div key={i}>
             <small>{label}</small>

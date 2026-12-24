@@ -491,7 +491,30 @@ export function Panel({
     [a.staffOnline + " / " + a.staff.length, "Администрация онлайн"],
   ];
   return (
-    <div className="staff-panel">
+    <div className="staff-panel" data-view={view}>
+      {document.documentElement.dataset.layout === "desktop" && (
+        <>
+          <h2>Административная панель · {roles[a.level]}</h2>
+          <div className="pc-tabs">
+            {modules
+              .filter((x) => can(x[4]))
+              .map(([k, name, , Icon]) => (
+                <button
+                  key={k}
+                  aria-current={
+                    k === view || (view === "case" && k === "cases")
+                      ? "page"
+                      : undefined
+                  }
+                  onClick={() => go(k)}
+                >
+                  <Icon size={18} />
+                  {name}
+                </button>
+              ))}
+          </div>
+        </>
+      )}
       <div className="staff-scroll" key={view + id + key}>
         <button
           className="staff-back"
@@ -579,6 +602,13 @@ export function Panel({
             </details>
           </>
         )}
+        {document.documentElement.dataset.layout === "desktop" &&
+          view === "case" && (
+            <div className="pc-cases">
+              <h3>Очередь</h3>
+              {tickets(a.queue)}
+            </div>
+          )}
         {view === "case" &&
           (selected ? (
             <>

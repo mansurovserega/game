@@ -134,9 +134,13 @@ const device = detectDevice(
   navigator,
 );
 document.documentElement.dataset.device = device;
-// Both entry points use the existing layout until the desktop UI is ready.
-const layouts = { mobile: "mobile", desktop: "mobile" };
-document.documentElement.dataset.layout = layouts[device];
+const wide = matchMedia("(min-width: 960px)");
+function layout() {
+  document.documentElement.dataset.layout =
+    device === "desktop" && wide.matches ? "desktop" : "mobile";
+}
+layout();
+wide.addEventListener("change", layout);
 const vk = new URLSearchParams(params).has("vk_app_id");
 async function run() {
   const app = await import("./App");
