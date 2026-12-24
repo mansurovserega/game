@@ -2000,6 +2000,10 @@ try {
     // Resize the same active session. The table must stay mounted on the same server room.
     await chat.setViewportSize({ width: 910, height: 700 });
     await chat.locator(".pc.playing .bt-room").waitFor();
+    const seat = chat.locator(".pc .bt-seat").first();
+    const position = await seat.boundingBox();
+    await seat.hover();
+    assert.deepEqual(await seat.boundingBox(), position);
     await chat.locator(".pc-tools button").nth(1).click();
     await chat.locator(".pc-details button").first().click();
     await chat.locator(".pc-overlay .visitor").waitFor();

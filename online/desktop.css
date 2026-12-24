@@ -74,6 +74,10 @@
   position: relative;
   min-width: 0;
 }
+/* Seats are positioned by their centers, including while the pointer is over them. */
+.pc button:is(.bt-seat, .mf-seat):hover {
+  transform: translate(-50%, -50%);
+}
 .pc :is(.pc-top, .pc-nav, .pc-box) button:hover {
   background-color: #bc74ff1c;
 }
