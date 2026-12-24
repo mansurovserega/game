@@ -148,10 +148,6 @@ export type Cmd = (
   payload?: Record<string, unknown>,
   receive?: (rows: Admin["history"]) => void,
 ) => Promise<boolean>;
-export async function initVK() {
-  if (window.parent !== window || bridge.isEmbedded() || bridge.isWebView())
-    await bridge.send("VKWebAppInit");
-}
 export async function vkProfile() {
   const { id, first_name, sex, bdate, photo_200 } = await bridge.send(
     "VKWebAppGetUserInfo",

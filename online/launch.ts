@@ -1,6 +1,16 @@
 import { detectDevice } from "./device";
 import { version } from "../package.json";
 
+import bridge from "@vkontakte/vk-bridge";
+
+const params = location.search;
+const vk = new URLSearchParams(params).has("vk_app_id");
+// Let VK reveal the splash while the main bundle and config load.
+const initialized =
+  vk && (window.parent !== window || bridge.isEmbedded() || bridge.isWebView())
+    ? bridge.send("VKWebAppInit").then(() => true, () => false)
+    : Promise.resolve(true);
+
 // Preserve editing and the manual copy fallback in forms.
 for (const type of ["contextmenu", "selectstart", "dragstart"]) {
   document.addEventListener(
@@ -128,7 +138,6 @@ async function ready() {
   screen.remove();
   document.removeEventListener("visibilitychange", visibility);
 }
-const params = location.search;
 const device = detectDevice(
   new URLSearchParams(params).get("vk_platform"),
   navigator,
@@ -141,14 +150,15 @@ function layout() {
 }
 layout();
 wide.addEventListener("change", layout);
-const vk = new URLSearchParams(params).has("vk_app_id");
 async function run() {
-  const app = await import("./App");
   progress(10);
-  const config = await fetch("/api/config", {
-    cache: "no-store",
-    signal: AbortSignal.timeout(10000),
-  });
+  const [app, config] = await Promise.all([
+    import("./App"),
+    fetch("/api/config", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    }),
+  ]);
   if (config.status === 503) return fail("maintenance");
   if (!config.ok) return fail();
   const cfg = await config.json();
@@ -167,7 +177,7 @@ async function run() {
   }
   if (vk) {
     if (!cfg.vk) return fail("Вход через VK ещё не настроен.");
-    await app.initVK();
+    if (!(await initialized)) return fail();
     const response = await fetch("/api/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
