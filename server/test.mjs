@@ -1143,6 +1143,33 @@ try {
         .evaluateAll((nodes) =>
           nodes.map((node) => node.getBoundingClientRect().top),
         );
+    assert(
+      await splash.evaluate(async () => {
+        const link = document.querySelector('link[rel="apple-touch-icon"]');
+        const icon = new Image();
+        icon.src = link.href;
+        await icon.decode();
+        const img = document.querySelector(".oc-account img");
+        const name = document.querySelector(".oc-account span");
+        const input = document.createElement("textarea");
+        document.body.append(input);
+        const allowed = (el, type) =>
+          el.dispatchEvent(
+            new Event(type, { bubbles: true, cancelable: true }),
+          );
+        const ok =
+          icon.naturalWidth === 180 &&
+          icon.naturalHeight === 180 &&
+          getComputedStyle(name).userSelect === "none" &&
+          !allowed(name, "selectstart") &&
+          !allowed(img, "contextmenu") &&
+          !allowed(img, "dragstart") &&
+          getComputedStyle(input).userSelect === "text" &&
+          allowed(input, "contextmenu");
+        input.remove();
+        return ok;
+      }),
+    );
     const fixed = await panels();
     assert.equal(fixed.length, 3);
     for (const title of ["Друзья", "Профиль", "Чат", "Играть"]) {

@@ -1,5 +1,21 @@
 import { version } from "../package.json";
 
+// Preserve editing and the manual copy fallback in forms.
+for (const type of ["contextmenu", "selectstart", "dragstart"]) {
+  document.addEventListener(
+    type,
+    (event) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest('input, textarea, [contenteditable="true"]')
+      )
+        return;
+      event.preventDefault();
+    },
+    true,
+  );
+}
+
 // iOS WebViews may ignore viewport scale limits during a pinch.
 document.addEventListener("gesturestart", (event) => event.preventDefault(), {
   passive: false,

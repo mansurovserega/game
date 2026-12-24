@@ -7,6 +7,7 @@ data-test-*
 dist
 *.sqlite*
 *.png
+!public/orbita-touch.png
 *.html
 !index.html
 *.local
