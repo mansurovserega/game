@@ -1,3 +1,4 @@
+import { detectDevice } from "./device";
 import { version } from "../package.json";
 
 // Preserve editing and the manual copy fallback in forms.
@@ -128,6 +129,14 @@ async function ready() {
   document.removeEventListener("visibilitychange", visibility);
 }
 const params = location.search;
+const device = detectDevice(
+  new URLSearchParams(params).get("vk_platform"),
+  navigator,
+);
+document.documentElement.dataset.device = device;
+// Both entry points use the existing layout until the desktop UI is ready.
+const layouts = { mobile: "mobile", desktop: "mobile" };
+document.documentElement.dataset.layout = layouts[device];
 const vk = new URLSearchParams(params).has("vk_app_id");
 async function run() {
   const app = await import("./App");

@@ -139,7 +139,7 @@ app.use(express.json({ limit: "12kb" }));
 app.get("/health", async (_, res) => {
   try {
     await one("SELECT 1");
-    res.json({ ok: true, database, release: "mafia-reconnect-1" });
+    res.json({ ok: true, database, release: "device-1" });
   } catch {
     res.status(503).json({ ok: false });
   }
@@ -451,6 +451,7 @@ function snapshot(c, users, present, top, details, feeds, access, visibility) {
     delete c.data.card.topic;
   }
   c.emit("state", {
+    device: c.data.device,
     now: Date.now(),
     users,
     onlineCount: present.size,
@@ -1134,6 +1135,10 @@ function alivePair(r, a, b) {
 }
 io.on("connection", (c) => {
   startPresence(c.data.uid);
+  // Per-connection UI hint only. Never use for permissions.
+  const device = c.handshake.auth?.device;
+  c.data.device =
+    device === "mobile" || device === "desktop" ? device : "unknown";
   const topic = c.handshake.auth?.topic;
   c.data.topic =
     Number.isInteger(topic) && topic >= 0 && topic < topics.length ? topic : 0;

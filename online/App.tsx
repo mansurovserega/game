@@ -1947,7 +1947,8 @@ function App({ startup }: { startup: Startup }) {
       received = false,
       timeout = 0;
     const c = io({
-      auth: (done) => done({ token, topic }),
+      auth: (done) =>
+        done({ token, topic, device: document.documentElement.dataset.device }),
       reconnection: false,
       timeout: 12000,
     });

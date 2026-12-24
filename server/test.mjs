@@ -75,8 +75,26 @@ async function wait(test) {
   }
   throw Error("Timeout " + test);
 }
-async function connect(token) {
-  const c = io(url, { auth: { token }, reconnection: false, forceNew: true });
+import { detectDevice } from "../online/device.ts";
+const pc = { platform: "Win32", userAgent: "Windows NT", maxTouchPoints: 10 };
+assert.equal(detectDevice(null, pc), "desktop");
+assert.equal(detectDevice("desktop_web", pc), "desktop");
+assert.equal(detectDevice("mobile_iphone", pc), "mobile");
+assert.equal(
+  detectDevice(null, { ...pc, platform: "MacIntel", maxTouchPoints: 5 }),
+  "mobile",
+);
+assert.equal(
+  detectDevice(null, { ...pc, userAgent: "Linux; Android 14" }),
+  "mobile",
+);
+assert.equal(detectDevice(null, { ...pc, userAgent: "iPhone OS" }), "mobile");
+async function connect(token, device) {
+  const c = io(url, {
+    auth: { token, device },
+    reconnection: false,
+    forceNew: true,
+  });
   clients.push(c);
   c.on("state", (s) => (c.s = s));
   await wait(() => c.s);
@@ -140,7 +158,7 @@ try {
   assert(!(await auth({ ...vk, launch: vk.launch + "bad" })).token);
   const tokens = [];
   for (let i = 1; i <= 10; i++) tokens.push((await auth(reg(i))).token);
-  const users = await Promise.all(tokens.map(connect));
+  const users = await Promise.all(tokens.map((token) => connect(token)));
   const [a, b, c] = users,
     uid = a.s.me.id,
     to = b.s.me.id;
@@ -441,7 +459,9 @@ try {
   assert.ok(training.s.room.bots);
   await act(training, "leave");
   training.disconnect();
-  const restored = await connect(tokens[0]);
+  const restored = await connect(tokens[0], "mobile");
+  assert.equal(restored.s.device, "mobile");
+  assert.equal(training.s.device, "unknown");
   assert.equal(restored.s.me.balance, 975);
   assert.equal(restored.s.room.kind, "mafia");
   assert.equal(restored.s.messages.length, 2);
