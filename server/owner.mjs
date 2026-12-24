@@ -52,12 +52,7 @@ export async function configure(id, b) {
     v = b.value;
   check(
     Object.hasOwn(defaults, k) &&
-      (k === "sounds"
-        ? [0, 1]
-        : k === "invites"
-          ? ["none", "friends"]
-          : ["none", "friends", "all"]
-      ).includes(v),
+      (k === "sounds" ? [0, 1] : ["none", "friends", "all"]).includes(v),
   );
   await run(
     "INSERT INTO orbita.preferences(uid," +

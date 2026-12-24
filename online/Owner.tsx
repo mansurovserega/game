@@ -106,7 +106,7 @@ export function Owner(ctx: Context) {
               >
                 <option value="none">Никто</option>
                 <option value="friends">Только друзья</option>
-                {i !== 2 && <option value="all">Все</option>}
+                <option value="all">Все</option>
               </select>
             </label>
           ))}

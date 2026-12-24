@@ -220,6 +220,17 @@ try {
   await wait(() => guest.s.room?.watching);
   await act(guest, "sit");
   await wait(() => owner.s.room.players.includes(guest.s.me.id));
+  const recipient = users[6];
+  const invitation = { type: "invite", to: recipient.s.me.id };
+  assert((await owner.emitWithAck("command", invitation)).error);
+  await act(recipient, "settings", { field: "invites", value: "all" });
+  await act(owner, "invite", { to: recipient.s.me.id });
+  await wait(() =>
+    recipient.s.rooms.some((x) => x.id === entry.room && x.invited),
+  );
+  await act(recipient, "settings", { field: "invites", value: "none" });
+  assert((await owner.emitWithAck("command", invitation)).error);
+  await act(recipient, "settings", { field: "invites", value: "friends" });
   await act(owner, "renew", { hours: 1 });
   await wait(() => owner.s.me.balance === 800);
   await act(owner, "close");
